@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Calendar, Clock, CheckCircle2, User, ArrowRight, ExternalLink, Video, CalendarClock, CalendarCheck } from 'lucide-react';
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
-import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import type { Appointment } from '@/types';
 

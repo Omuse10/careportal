@@ -10,7 +10,7 @@ import type { Professional, ProfessionalRole } from '@/types';
 type SortKey = 'name' | 'children' | 'role';
 
 export function Professionals() {
-  const { professionals, children, getPrivateMessages, addPrivateMessage, setProfessionalActive, removeProfessional } = useData();
+  const { professionals, children, addPrivateMessage, setProfessionalActive, removeProfessional } = useData();
   const { profile } = useAuth();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<ProfessionalRole | 'all'>('all');

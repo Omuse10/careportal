@@ -9,7 +9,7 @@ import type { Child, Professional } from '@/types';
 type SubTab = 'team' | 'chat' | 'private';
 
 export function TeamTab({ child }: { child: Child }) {
-  const { getProfessional, getChatForChild, addChatMessage, privateMessages, addPrivateMessage, resources, professionals, removeTeamMember } = useData();
+  const { getProfessional, getChatForChild, addChatMessage, privateMessages, addPrivateMessage, professionals, removeTeamMember } = useData();
   const { profile } = useAuth();
   const [subTab, setSubTab] = useState<SubTab>('team');
   const [selectedProf, setSelectedProf] = useState<Professional | null>(null);

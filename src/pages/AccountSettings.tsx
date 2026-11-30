@@ -7,7 +7,6 @@ export function AccountSettings() {
   const { profile, updateEmail, updatePassword, updateProfileName } = useAuth();
   const [name, setName] = useState(profile?.fullName ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
-  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -64,7 +63,6 @@ export function AccountSettings() {
       setPwMsg({ type: 'error', text: result.error });
     } else {
       setPwMsg({ type: 'success', text: 'Password updated successfully.' });
-      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     }

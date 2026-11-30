@@ -10,7 +10,7 @@ import { NotesTab } from './child-tabs/NotesTab';
 import { ResourcesTab } from './child-tabs/ResourcesTab';
 import { TeamTab } from './child-tabs/TeamTab';
 import { RequestTab } from './child-tabs/RequestTab';
-import type { Appointment, Child } from '@/types';
+import type { Child } from '@/types';
 
 export type TabKey = 'overview' | 'notes' | 'resources' | 'team' | 'request';
 

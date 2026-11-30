@@ -3,7 +3,6 @@ import { Plus, Calendar, Eye, Activity, Lightbulb, ArrowRight, Stethoscope, Sear
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
 import { Avatar } from '@/components/Avatar';
-import { Badge } from '@/components/Badge';
 import { Modal } from '@/components/Modal';
 import type { Child } from '@/types';
 
