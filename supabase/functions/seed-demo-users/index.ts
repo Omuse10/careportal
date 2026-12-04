@@ -8,6 +8,7 @@ const corsHeaders = {
 };
 
 const PASSWORD = "careportal2026";
+const ADMIN_EMAIL = "snaida@careportal.demo";
 
 interface DemoUser {
   email: string;
@@ -177,6 +178,7 @@ Deno.serve(async (req: Request) => {
         bio: demo.bio,
         avatar_color: demo.avatarColor,
         avatar_initials: demo.avatarInitials,
+        is_admin: demo.email === ADMIN_EMAIL,
         is_demo: true,
       });
 
@@ -196,7 +198,16 @@ Deno.serve(async (req: Request) => {
       results.push({ email: demo.email, status: "created", newId });
     }
 
-    const snaida = emailToId.get("snaida@careportal.demo")!;
+    // Grant admin even if Snaida's account already existed and was skipped above
+    const { error: adminError } = await admin
+      .from("professionals")
+      .update({ is_admin: true, is_active: true })
+      .eq("email", ADMIN_EMAIL);
+    if (adminError) {
+      results.push({ email: ADMIN_EMAIL, status: "admin_error", error: adminError.message });
+    }
+
+    const snaida = emailToId.get(ADMIN_EMAIL)!;
     const amara = emailToId.get("amara@careportal.demo")!;
     const liam = emailToId.get("liam@careportal.demo")!;
     const priya = emailToId.get("priya@careportal.demo")!;
