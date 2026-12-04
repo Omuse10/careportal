@@ -79,8 +79,23 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Use service role client to delete the auth user
-    const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetUserId);
+    // Only accounts already anonymized by permanently_remove_professional may be deleted
+    const { data: targetData, error: targetError } = await adminClient
+      .from("professionals")
+      .select("removed_at")
+      .eq("id", targetUserId)
+      .maybeSingle();
+
+    if (targetError || !targetData?.removed_at) {
+      return new Response(JSON.stringify({ error: "Professional must be permanently removed first" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Soft delete keeps the auth.users row so the ON DELETE CASCADE from
+    // professionals does not wipe the professional's notes and messages.
+    const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetUserId, true);
 
     if (deleteError) {
       console.error("deleteUser error:", deleteError);
