@@ -66,7 +66,7 @@ export function AuditLog() {
       action: string;
       target_label: string;
     }>;
-    const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const csv = [
       ['When', 'Who', 'Action', 'Details'].join(','),
       ...rows.map((r) =>
