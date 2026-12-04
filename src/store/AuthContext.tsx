@@ -22,8 +22,8 @@ interface AuthContextValue {
     profileData: Omit<Professional, 'id' | 'avatarColor' | 'avatarInitials' | 'isAdmin' | 'isActive'>
   ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
-  updateEmail: (newEmail: string) => Promise<{ error: string | null }>;
-  updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
+  updateEmail: (newEmail: string, currentPassword: string) => Promise<{ error: string | null }>;
+  updatePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>;
   updateProfileName: (newName: string) => Promise<{ error: string | null }>;
 }
 
@@ -180,9 +180,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthUser(null);
   }, []);
 
-  const updateEmail = useCallback(async (newEmail: string): Promise<{ error: string | null }> => {
+  const updateEmail = useCallback(async (newEmail: string, currentPassword: string): Promise<{ error: string | null }> => {
     const { data: fnData, error: fnError } = await supabase.functions.invoke('update-auth-email', {
-      body: { email: newEmail },
+      body: { email: newEmail, currentPassword },
     });
     if (fnError) {
       return { error: 'Could not reach the server. Please check your connection and try again.' };
@@ -197,9 +197,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, []);
 
-  const updatePassword = useCallback(async (newPassword: string): Promise<{ error: string | null }> => {
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) return { error: error.message };
+  const updatePassword = useCallback(async (currentPassword: string, newPassword: string): Promise<{ error: string | null }> => {
+    const { data: fnData, error: fnError } = await supabase.functions.invoke('update-auth-password', {
+      body: { currentPassword, newPassword },
+    });
+    if (fnError) {
+      return { error: 'Could not reach the server. Please check your connection and try again.' };
+    }
+    if (fnData?.error) {
+      return { error: fnData.error };
+    }
+    if (!fnData?.success) {
+      return { error: 'Could not update the password. Please try again.' };
+    }
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: fnData.email,
+      password: newPassword,
+    });
+    if (signInError) {
+      return { error: 'Password updated, but you were signed out. Please sign in with your new password.' };
+    }
     return { error: null };
   }, []);
 

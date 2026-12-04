@@ -30,9 +30,13 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Verify the caller is an authenticated user
-    const userClient = createClient(supabaseUrl, authHeader.replace("Bearer ", ""));
-    const { data: userData, error: userError } = await userClient.auth.getUser();
+    // Verify the caller's JWT. The JWT is not an API key, so it must be checked
+    // with a real key (the service role) rather than used to create a client.
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const token = authHeader.replace("Bearer ", "");
+    const { data: userData, error: userError } = await adminClient.auth.getUser(token);
     if (userError || !userData.user) {
       return new Response(JSON.stringify({ error: "Not authenticated. Please sign in again." }), {
         status: 200,
@@ -42,6 +46,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const newEmail = body?.email;
+    const currentPassword = body?.currentPassword;
     if (!newEmail || typeof newEmail !== "string" || !newEmail.includes("@")) {
       return new Response(JSON.stringify({ error: "A valid email address is required." }), {
         status: 200,
@@ -49,11 +54,32 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (typeof currentPassword !== "string" || !currentPassword || !userData.user.email) {
+      return new Response(JSON.stringify({ error: "Please enter your current password." }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Confirm the caller knows the current password before changing the login email
+    const verifyClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: verifyError } = await verifyClient.auth.signInWithPassword({
+      email: userData.user.email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      return new Response(JSON.stringify({ error: "Current password is incorrect." }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // Use admin API to update the user's email — bypasses domain validation
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
     const { error: updateError } = await adminClient.auth.admin.updateUserById(
       userData.user.id,
-      { email: newEmail }
+      { email: newEmail, email_confirm: true }
     );
 
     if (updateError) {
@@ -72,7 +98,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Also update the email in the professionals table
-    const { error: dbError } = await userClient
+    const { error: dbError } = await adminClient
       .from("professionals")
       .update({ email: newEmail })
       .eq("id", userData.user.id);

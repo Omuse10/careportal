@@ -30,9 +30,12 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Verify the caller is an authenticated admin using the user's JWT
-    const userClient = createClient(supabaseUrl, authHeader.replace("Bearer ", ""));
-    const { data: userData, error: userError } = await userClient.auth.getUser();
+    // Verify the caller's JWT with the service role key (a JWT is not an API key)
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const token = authHeader.replace("Bearer ", "");
+    const { data: userData, error: userError } = await adminClient.auth.getUser(token);
     if (userError || !userData.user) {
       return new Response(JSON.stringify({ error: "Not authenticated" }), {
         status: 401,
@@ -40,7 +43,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { data: profData, error: profError } = await userClient
+    const { data: profData, error: profError } = await adminClient
       .from("professionals")
       .select("is_admin, is_active, removed_at")
       .eq("id", userData.user.id)
@@ -76,9 +79,23 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Use service role client to delete the auth user
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
-    const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetUserId);
+    // Only accounts already anonymized by permanently_remove_professional may be deleted
+    const { data: targetData, error: targetError } = await adminClient
+      .from("professionals")
+      .select("removed_at")
+      .eq("id", targetUserId)
+      .maybeSingle();
+
+    if (targetError || !targetData?.removed_at) {
+      return new Response(JSON.stringify({ error: "Professional must be permanently removed first" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Soft delete keeps the auth.users row so the ON DELETE CASCADE from
+    // professionals does not wipe the professional's notes and messages.
+    const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetUserId, true);
 
     if (deleteError) {
       console.error("deleteUser error:", deleteError);
