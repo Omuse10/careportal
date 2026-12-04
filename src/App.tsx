@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { AuthProvider, useAuth } from '@/store/AuthContext';
 import { DataProvider } from '@/store/DataContext';
 import { LoginPage } from '@/pages/LoginPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { Layout, type Page } from '@/components/Layout';
 import { Dashboard } from '@/pages/Dashboard';
 import { ChildrenProfiles } from '@/pages/ChildrenProfiles';
@@ -13,9 +15,12 @@ import { AccountSettings } from '@/pages/AccountSettings';
 import { Loader2 } from 'lucide-react';
 
 function AppContent() {
-  const { authUser, loading } = useAuth();
+  const { authUser, loading, passwordRecovery } = useAuth();
   const [page, setPage] = useState<Page>('dashboard');
   const [openChildId, setOpenChildId] = useState<string | null>(null);
+  const [authScreen, setAuthScreen] = useState<'signIn' | 'forgotPassword'>(() =>
+    window.location.pathname === '/reset-password' ? 'forgotPassword' : 'signIn'
+  );
 
   if (loading) {
     return (
@@ -26,7 +31,23 @@ function AppContent() {
   }
 
   if (!authUser) {
-    return <LoginPage />;
+    if (authScreen === 'forgotPassword') {
+      return (
+        <ForgotPasswordPage
+          onBackToSignIn={() => {
+            window.history.replaceState({}, '', '/');
+            setAuthScreen('signIn');
+          }}
+        />
+      );
+    }
+    return <LoginPage onForgotPassword={() => setAuthScreen('forgotPassword')} />;
+  }
+
+  // The reset email link signs the user in with a recovery session — show the
+  // set-new-password screen instead of the dashboard until they finish.
+  if (passwordRecovery) {
+    return <ResetPasswordPage />;
   }
 
   const navigate = (p: Page) => {

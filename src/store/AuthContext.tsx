@@ -15,6 +15,7 @@ interface AuthContextValue {
   authUser: User | null;
   profile: Professional | null;
   loading: boolean;
+  passwordRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (
     email: string,
@@ -23,7 +24,9 @@ interface AuthContextValue {
   ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateEmail: (newEmail: string, currentPassword: string) => Promise<{ error: string | null }>;
-  updatePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>;
+  updatePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>
+  resetPassword: (email: string) => Promise<{ error: string | null }>;
+  completePasswordReset: (newPassword: string) => Promise<{ error: string | null }>;
   updateProfileName: (newName: string) => Promise<{ error: string | null }>;
 }
 
@@ -52,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Professional | null>(null);
   const [loading, setLoading] = useState(true);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   const fetchProfile = useCallback(async (userId: string): Promise<Professional | null> => {
     const { data, error } = await supabase
@@ -113,9 +117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, sess) => {
       setSession(sess);
       setAuthUser(sess?.user ?? null);
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (!sess) setPasswordRecovery(false);
 
       if (sess?.user) {
         (async () => {
@@ -220,6 +226,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, []);
 
+  const resetPassword = useCallback(async (email: string): Promise<{ error: string | null }> => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (error) return { error: error.message };
+    return { error: null };
+  }, []);
+
+  const completePasswordReset = useCallback(
+    async (newPassword: string): Promise<{ error: string | null }> => {
+      if (!authUser) return { error: 'This reset link is invalid or has expired.' };
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) return { error: error.message };
+      setPasswordRecovery(false);
+      return { error: null };
+    },
+    [authUser]
+  );
+
   const updateProfileName = useCallback(async (newName: string): Promise<{ error: string | null }> => {
     if (!authUser) return { error: 'Not signed in.' };
     const { error } = await supabase
@@ -236,11 +261,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authUser,
     profile,
     loading,
+    passwordRecovery,
     signIn,
     signUp,
     signOut,
     updateEmail,
     updatePassword,
+    resetPassword,
+    completePasswordReset,
     updateProfileName,
   };
 

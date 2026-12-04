@@ -13,7 +13,7 @@ const roles: ProfessionalRole[] = [
   'Music Therapist',
 ];
 
-export function LoginPage() {
+export function LoginPage({ onForgotPassword }: { onForgotPassword: () => void }) {
   const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [loading, setLoading] = useState(false);
@@ -190,6 +190,16 @@ export function LoginPage() {
                   )}
                 </button>
               </form>
+
+              <p className="text-center text-sm mt-3">
+                <button
+                  type="button"
+                  onClick={onForgotPassword}
+                  className="text-sand-500 hover:text-teal-700 transition-colors"
+                >
+                  Forgot your password?
+                </button>
+              </p>
 
               <p className="text-center text-sm text-sand-500 mt-6 pt-5 border-t border-sand-100">
                 New to the portal?{' '}
