@@ -7,6 +7,7 @@ export function AccountSettings() {
   const { profile, updateEmail, updatePassword, updateProfileName } = useAuth();
   const [name, setName] = useState(profile?.fullName ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
+  const [emailPassword, setEmailPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,15 +36,16 @@ export function AccountSettings() {
   };
 
   const handleSaveEmail = async () => {
-    if (!email.trim()) return;
+    if (!email.trim() || !emailPassword) return;
     setSavingEmail(true);
     setEmailMsg(null);
-    const result = await updateEmail(email.trim());
+    const result = await updateEmail(email.trim(), emailPassword);
     setSavingEmail(false);
     if (result.error) {
       setEmailMsg({ type: 'error', text: result.error });
     } else {
       setEmailMsg({ type: 'success', text: 'Email updated successfully. Use your new email to sign in next time.' });
+      setEmailPassword('');
     }
   };
 
@@ -127,13 +129,21 @@ export function AccountSettings() {
           />
           <button
             onClick={handleSaveEmail}
-            disabled={!email.trim() || email.trim() === profile.email || savingEmail}
+            disabled={!email.trim() || email.trim() === profile.email || !emailPassword || savingEmail}
             className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white text-sm font-semibold rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap"
           >
             {savingEmail ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
             Save
           </button>
         </div>
+        <input
+          type="password"
+          value={emailPassword}
+          onChange={(e) => { setEmailPassword(e.target.value); setEmailMsg(null); }}
+          className={`${inputClass} mt-3 w-full`}
+          placeholder="Current password (required to change email)"
+          autoComplete="current-password"
+        />
         {emailMsg && <StatusMessage msg={emailMsg} />}
       </SettingsCard>
 

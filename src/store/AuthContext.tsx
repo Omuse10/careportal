@@ -22,7 +22,7 @@ interface AuthContextValue {
     profileData: Omit<Professional, 'id' | 'avatarColor' | 'avatarInitials' | 'isAdmin' | 'isActive'>
   ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
-  updateEmail: (newEmail: string) => Promise<{ error: string | null }>;
+  updateEmail: (newEmail: string, currentPassword: string) => Promise<{ error: string | null }>;
   updatePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>;
   updateProfileName: (newName: string) => Promise<{ error: string | null }>;
 }
@@ -180,9 +180,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthUser(null);
   }, []);
 
-  const updateEmail = useCallback(async (newEmail: string): Promise<{ error: string | null }> => {
+  const updateEmail = useCallback(async (newEmail: string, currentPassword: string): Promise<{ error: string | null }> => {
     const { data: fnData, error: fnError } = await supabase.functions.invoke('update-auth-email', {
-      body: { email: newEmail },
+      body: { email: newEmail, currentPassword },
     });
     if (fnError) {
       return { error: 'Could not reach the server. Please check your connection and try again.' };

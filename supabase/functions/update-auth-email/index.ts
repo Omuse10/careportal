@@ -46,8 +46,31 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const newEmail = body?.email;
+    const currentPassword = body?.currentPassword;
     if (!newEmail || typeof newEmail !== "string" || !newEmail.includes("@")) {
       return new Response(JSON.stringify({ error: "A valid email address is required." }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (typeof currentPassword !== "string" || !currentPassword || !userData.user.email) {
+      return new Response(JSON.stringify({ error: "Please enter your current password." }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Confirm the caller knows the current password before changing the login email
+    const verifyClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: verifyError } = await verifyClient.auth.signInWithPassword({
+      email: userData.user.email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      return new Response(JSON.stringify({ error: "Current password is incorrect." }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
