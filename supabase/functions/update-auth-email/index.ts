@@ -30,9 +30,13 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Verify the caller is an authenticated user
-    const userClient = createClient(supabaseUrl, authHeader.replace("Bearer ", ""));
-    const { data: userData, error: userError } = await userClient.auth.getUser();
+    // Verify the caller's JWT. The JWT is not an API key, so it must be checked
+    // with a real key (the service role) rather than used to create a client.
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const token = authHeader.replace("Bearer ", "");
+    const { data: userData, error: userError } = await adminClient.auth.getUser(token);
     if (userError || !userData.user) {
       return new Response(JSON.stringify({ error: "Not authenticated. Please sign in again." }), {
         status: 200,
@@ -50,10 +54,9 @@ Deno.serve(async (req: Request) => {
     }
 
     // Use admin API to update the user's email — bypasses domain validation
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
     const { error: updateError } = await adminClient.auth.admin.updateUserById(
       userData.user.id,
-      { email: newEmail }
+      { email: newEmail, email_confirm: true }
     );
 
     if (updateError) {
@@ -72,7 +75,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Also update the email in the professionals table
-    const { error: dbError } = await userClient
+    const { error: dbError } = await adminClient
       .from("professionals")
       .update({ email: newEmail })
       .eq("id", userData.user.id);

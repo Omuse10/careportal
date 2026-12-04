@@ -7,6 +7,7 @@ export function AccountSettings() {
   const { profile, updateEmail, updatePassword, updateProfileName } = useAuth();
   const [name, setName] = useState(profile?.fullName ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -47,6 +48,10 @@ export function AccountSettings() {
   };
 
   const handleSavePassword = async () => {
+    if (!currentPassword) {
+      setPwMsg({ type: 'error', text: 'Please enter your current password.' });
+      return;
+    }
     if (newPassword.length < 6) {
       setPwMsg({ type: 'error', text: 'Password must be at least 6 characters long.' });
       return;
@@ -57,12 +62,13 @@ export function AccountSettings() {
     }
     setSavingPassword(true);
     setPwMsg(null);
-    const result = await updatePassword(newPassword);
+    const result = await updatePassword(currentPassword, newPassword);
     setSavingPassword(false);
     if (result.error) {
       setPwMsg({ type: 'error', text: result.error });
     } else {
       setPwMsg({ type: 'success', text: 'Password updated successfully.' });
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     }
@@ -135,6 +141,17 @@ export function AccountSettings() {
       <SettingsCard icon={Lock} title="Password" description="Set a new password for your account. Must be at least 6 characters.">
         <div className="space-y-3">
           <div>
+            <label className="block text-xs font-medium text-sand-500 mb-1.5">Current Password</label>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => { setCurrentPassword(e.target.value); setPwMsg(null); }}
+              className={inputClass}
+              placeholder="Enter current password"
+              autoComplete="current-password"
+            />
+          </div>
+          <div>
             <label className="block text-xs font-medium text-sand-500 mb-1.5">New Password</label>
             <input
               type="password"
@@ -156,7 +173,7 @@ export function AccountSettings() {
           </div>
           <button
             onClick={handleSavePassword}
-            disabled={!newPassword || !confirmPassword || savingPassword}
+            disabled={!currentPassword || !newPassword || !confirmPassword || savingPassword}
             className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white text-sm font-semibold rounded-xl transition-colors flex items-center gap-2"
           >
             {savingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}

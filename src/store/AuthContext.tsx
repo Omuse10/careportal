@@ -23,7 +23,7 @@ interface AuthContextValue {
   ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateEmail: (newEmail: string) => Promise<{ error: string | null }>;
-  updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
+  updatePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>;
   updateProfileName: (newName: string) => Promise<{ error: string | null }>;
 }
 
@@ -197,9 +197,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, []);
 
-  const updatePassword = useCallback(async (newPassword: string): Promise<{ error: string | null }> => {
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) return { error: error.message };
+  const updatePassword = useCallback(async (currentPassword: string, newPassword: string): Promise<{ error: string | null }> => {
+    const { data: fnData, error: fnError } = await supabase.functions.invoke('update-auth-password', {
+      body: { currentPassword, newPassword },
+    });
+    if (fnError) {
+      return { error: 'Could not reach the server. Please check your connection and try again.' };
+    }
+    if (fnData?.error) {
+      return { error: fnData.error };
+    }
+    if (!fnData?.success) {
+      return { error: 'Could not update the password. Please try again.' };
+    }
     return { error: null };
   }, []);
 
