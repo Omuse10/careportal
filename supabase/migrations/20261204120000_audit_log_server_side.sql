@@ -227,3 +227,16 @@ BEGIN
   DELETE FROM join_requests WHERE professional_id = p_professional_id;
 END;
 $$;
+
+-- Deactivated or removed admins lose admin access (audit log and all admin RLS policies).
+CREATE OR REPLACE FUNCTION public.is_professional_admin(p_id uuid)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM professionals
+    WHERE id = p_id AND is_admin = true AND is_active = true AND removed_at IS NULL
+  );
+$$;
