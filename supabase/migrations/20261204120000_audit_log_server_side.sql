@@ -21,6 +21,8 @@ frontend after each admin action. That meant:
     deletion or a permanent professional removal)
 
 ## Fix: permanent removal
+`permanently_remove_professional` also let a signed-in user with no professionals
+row pass the admin check (NULL comparison); the check is now NULL-safe.
 `permanently_remove_professional` sets `email = NULL`, but `professionals.email`
 was NOT NULL, so permanent removal always failed. The constraint is dropped.
 
@@ -175,3 +177,53 @@ DROP TRIGGER IF EXISTS audit_child_team_delete ON child_team;
 CREATE TRIGGER audit_child_team_delete
 AFTER DELETE ON child_team
 FOR EACH ROW EXECUTE FUNCTION public.audit_child_team_delete();
+
+-- Caller with no professionals row made the old admin check evaluate to NULL and pass.
+CREATE OR REPLACE FUNCTION permanently_remove_professional(p_professional_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_is_admin boolean;
+  v_is_active boolean;
+  v_is_self boolean;
+BEGIN
+  SELECT p.is_admin, p.is_active, p.removed_at IS NOT NULL
+    INTO v_is_admin, v_is_active, v_is_self
+  FROM professionals p
+  WHERE p.id = auth.uid();
+
+  IF v_is_admin IS NOT TRUE OR v_is_active IS NOT TRUE OR v_is_self IS NOT FALSE THEN
+    RAISE EXCEPTION 'Not authorized';
+  END IF;
+
+  IF p_professional_id = auth.uid() THEN
+    RAISE EXCEPTION 'Cannot remove your own account';
+  END IF;
+
+  SELECT is_active INTO v_is_active
+  FROM professionals
+  WHERE id = p_professional_id;
+
+  IF v_is_active IS NOT FALSE THEN
+    RAISE EXCEPTION 'Professional must be deactivated before permanent removal';
+  END IF;
+
+  UPDATE professionals
+  SET
+    full_name = 'Removed Professional',
+    email = null,
+    bio = '',
+    qualifications = '',
+    specialty = '{}',
+    experience = '',
+    avatar_initials = 'RP',
+    is_active = false,
+    removed_at = now()
+  WHERE id = p_professional_id;
+
+  DELETE FROM child_team WHERE professional_id = p_professional_id;
+  DELETE FROM join_requests WHERE professional_id = p_professional_id;
+END;
+$$;
