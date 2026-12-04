@@ -198,11 +198,16 @@ Deno.serve(async (req: Request) => {
       results.push({ email: demo.email, status: "created", newId });
     }
 
-    // Grant admin even if Snaida's account already existed and was skipped above
-    const { error: adminError } = await admin
-      .from("professionals")
-      .update({ is_admin: true, is_active: true })
-      .eq("email", ADMIN_EMAIL);
+    // Grant admin even if Snaida's account already existed and was skipped above.
+    // Match on her auth user id, not professionals.email, which users can edit.
+    let snaidaAuthId = emailToId.get(ADMIN_EMAIL);
+    if (!snaidaAuthId) {
+      const { data: userList } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      snaidaAuthId = userList?.users.find((u) => u.email === ADMIN_EMAIL)?.id;
+    }
+    const { error: adminError } = snaidaAuthId
+      ? await admin.from("professionals").update({ is_admin: true }).eq("id", snaidaAuthId)
+      : { error: { message: "Admin auth user not found" } };
     if (adminError) {
       results.push({ email: ADMIN_EMAIL, status: "admin_error", error: adminError.message });
     }
