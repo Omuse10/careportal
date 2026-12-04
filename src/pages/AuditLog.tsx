@@ -9,8 +9,10 @@ import {
   Baby,
   Users,
   Search,
+  Download,
   Loader2,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import { useData } from '@/store/DataContext';
 import type { AuditEntry } from '@/types';
 
@@ -42,6 +44,49 @@ function formatWhen(iso: string): string {
 export function AuditLog() {
   const { auditLog, loading } = useData();
   const [query, setQuery] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError('');
+    // Fetch the full history, not just the 100 shown on screen
+    const { data, error } = await supabase
+      .from('audit_log')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error || !data) {
+      setExportError('Could not export the audit history. Please try again.');
+      setExporting(false);
+      return;
+    }
+    const rows = data as Array<{
+      created_at: string;
+      actor_name: string;
+      action: string;
+      target_label: string;
+    }>;
+    const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const csv = [
+      ['When', 'Who', 'Action', 'Details'].join(','),
+      ...rows.map((r) =>
+        [
+          new Date(r.created_at).toLocaleString(),
+          escape(r.actor_name),
+          escape(actionMeta[r.action as AuditEntry['action']]?.label ?? r.action),
+          escape(r.target_label),
+        ].join(',')
+      ),
+    ].join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExporting(false);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,15 +111,29 @@ export function AuditLog() {
             A record of administrative actions across the portal.
           </p>
         </div>
-        <div className="relative sm:w-72">
-          <Search className="w-4 h-4 text-sand-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or action..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-sand-300 bg-white text-sm text-sand-900 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400 transition-all placeholder:text-sand-400"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:w-auto">
+          {exportError && <p className="text-xs text-accent-600">{exportError}</p>}
+          <button
+            onClick={handleExport}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 disabled:opacity-60 text-sm font-semibold text-sand-700 hover:text-teal-700 transition-all"
+          >
+            {exporting ? (
+              <><Loader2 className="w-4 h-4 animate-spin" /> Exporting...</>
+            ) : (
+              <><Download className="w-4 h-4" /> Export CSV</>
+            )}
+          </button>
+          <div className="relative sm:w-72">
+            <Search className="w-4 h-4 text-sand-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name or action..."
+              className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-sand-300 bg-white text-sm text-sand-900 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400 transition-all placeholder:text-sand-400"
+            />
+          </div>
         </div>
       </div>
 
