@@ -123,3 +123,24 @@ export interface MediaItem {
   url?: string;
 }
 
+
+export type AuditAction =
+  | 'professional_removed'
+  | 'professional_deactivated'
+  | 'professional_reactivated'
+  | 'join_request_approved'
+  | 'join_request_denied'
+  | 'child_added'
+  | 'child_deleted'
+  | 'team_member_removed';
+
+export interface AuditLogEntry {
+  id: string;
+  createdAt: string;
+  actorId: string | null;
+  actorName: string | null;
+  action: AuditAction;
+  targetProfessionalId: string | null;
+  childId: string | null;
+  summary: string;
+}

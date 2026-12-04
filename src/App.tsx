@@ -12,6 +12,7 @@ import { Messages } from '@/pages/Messages';
 import { Appointments } from '@/pages/Appointments';
 import { ChildProfile } from '@/pages/ChildProfile';
 import { AccountSettings } from '@/pages/AccountSettings';
+import { AuditLog } from '@/pages/AuditLog';
 import { Loader2 } from 'lucide-react';
 
 function AppContent() {
@@ -71,6 +72,7 @@ function AppContent() {
           {page === 'professionals' && <Professionals />}
           {page === 'messages' && <Messages />}
           {page === 'appointments' && <Appointments onOpenChild={openChild} />}
+          {page === 'audit' && <AuditLog />}
           {page === 'settings' && <AccountSettings />}
         </>
       )}

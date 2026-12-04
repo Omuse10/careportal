@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { Heart, LayoutDashboard, Users, MessageSquare, Calendar, LogOut, Menu, X, Settings } from 'lucide-react';
+import { Heart, LayoutDashboard, Users, MessageSquare, Calendar, LogOut, Menu, X, Settings, ClipboardList } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/store/AuthContext';
 import { useData } from '@/store/DataContext';
 import { Avatar } from '@/components/Avatar';
 
-export type Page = 'dashboard' | 'children' | 'professionals' | 'messages' | 'appointments' | 'settings';
+export type Page = 'dashboard' | 'children' | 'professionals' | 'messages' | 'appointments' | 'audit' | 'settings';
 
 interface LayoutProps {
   current: Page;
@@ -13,12 +13,13 @@ interface LayoutProps {
   children: ReactNode;
 }
 
-const navItems: { key: Page; label: string; icon: typeof LayoutDashboard }[] = [
+const navItems: { key: Page; label: string; icon: typeof LayoutDashboard; adminOnly?: boolean }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'children', label: "Children's Profiles", icon: Heart },
   { key: 'professionals', label: 'Professionals', icon: Users },
   { key: 'messages', label: 'Messages', icon: MessageSquare },
   { key: 'appointments', label: 'Appointments', icon: Calendar },
+  { key: 'audit', label: 'Audit Log', icon: ClipboardList, adminOnly: true },
   { key: 'settings', label: 'Account Settings', icon: Settings },
 ];
 
@@ -63,7 +64,7 @@ export function Layout({ current, onNavigate, children }: LayoutProps) {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map(({ key, label, icon: Icon }) => {
+          {navItems.filter((item) => !item.adminOnly || isAdmin).map(({ key, label, icon: Icon }) => {
             const badge = badgeCounts[key];
             return (
               <button
