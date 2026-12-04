@@ -19,6 +19,8 @@ import type {
   Appointment,
   JoinRequest,
   MediaItem,
+  AuditEntry,
+  AuditAction,
 } from '@/types';
 
 // ---- DB row types (snake_case from Postgres) ----
@@ -142,6 +144,15 @@ interface MediaRow {
   created_at: string;
 }
 
+interface AuditRow {
+  id: string;
+  actor_id: string;
+  actor_name: string;
+  action: AuditAction;
+  target_label: string;
+  created_at: string;
+}
+
 // ---- Mappers ----
 function mapProfessional(r: ProfessionalRow): Professional {
   return {
@@ -182,6 +193,17 @@ function mapMedia(r: MediaRow, url?: string): MediaItem {
     title: r.title ?? '',
     createdAt: r.created_at,
     url,
+  };
+}
+
+function mapAudit(r: AuditRow): AuditEntry {
+  return {
+    id: r.id,
+    actorId: r.actor_id,
+    actorName: r.actor_name,
+    action: r.action,
+    targetLabel: r.target_label,
+    createdAt: r.created_at,
   };
 }
 
@@ -329,6 +351,7 @@ interface DataContextValue {
   getMyJoinRequests: (professionalId: string) => JoinRequest[];
   getPendingJoinRequests: () => JoinRequest[];
   mediaItems: MediaItem[];
+  auditLog: AuditEntry[];
   getMediaForChild: (childId: string) => MediaItem[];
   uploadMedia: (childId: string, file: File, title: string) => Promise<{ error?: string }>;
   deleteMedia: (mediaId: string) => Promise<void>;
@@ -348,6 +371,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Load all data when the user is authenticated
@@ -363,6 +387,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setAppointments([]);
       setJoinRequests([]);
       setMediaItems([]);
+      setAuditLog([]);
       setLoading(false);
       return;
     }
@@ -459,6 +484,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .select('*')
         .order('created_at', { ascending: false });
       if (!cancelled) setJoinRequests((jrRows ?? []).map(mapJoinRequest));
+
+      // Load audit log (RLS returns rows only for admins)
+      const { data: auditRows } = await supabase
+        .from('audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (!cancelled) setAuditLog((auditRows ?? []).map(mapAudit));
 
       // Load media for visible children
       if (childIds.length > 0) {
@@ -632,6 +665,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [authUser, profile]);
 
   // ---- Mutations ----
+  const writeAudit = useCallback(
+    async (action: AuditAction, targetLabel: string) => {
+      if (!profile) return;
+      const { error } = await supabase.from('audit_log').insert({
+        actor_id: profile.id,
+        actor_name: profile.fullName,
+        action,
+        target_label: targetLabel,
+      });
+      if (error) console.error('writeAudit:', error);
+    },
+    [profile]
+  );
+
   const addNote = useCallback(async (note: Omit<Note, 'id'>) => {
     const { data, error } = await supabase
       .from('notes')
@@ -777,14 +824,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const newChildId = (data as { id: string }).id;
     const mapped: Child = { ...child, id: newChildId, careTeamIds: [] };
     setChildrenList((prev) => [...prev, mapped]);
+    writeAudit('added_child', `${child.firstName} (age ${child.age})`);
     return newChildId;
-  }, []);
+  }, [writeAudit]);
 
   const deleteChild = useCallback(async (childId: string) => {
+    const child = childrenList.find((c) => c.id === childId);
     const { error } = await supabase.from('children').delete().eq('id', childId);
     if (error) { console.error('deleteChild:', error); return; }
+    if (child) writeAudit('removed_child', `${child.firstName} (age ${child.age})`);
     setChildrenList((prev) => prev.filter((child) => child.id !== childId));
-  }, []);
+  }, [childrenList, writeAudit]);
 
   const updateChild = useCallback(async (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => {
     const snakeUpdates: Record<string, unknown> = {};
@@ -811,17 +861,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setProfessionalActive = useCallback(async (professionalId: string, isActive: boolean) => {
+    const target = professionals.find((p) => p.id === professionalId);
     const { error } = await supabase.rpc('set_professional_active', {
       p_professional_id: professionalId,
       p_is_active: isActive,
     });
     if (error) { console.error('setProfessionalActive:', error); return; }
+    if (target) {
+      writeAudit(
+        isActive ? 'reactivated_professional' : 'deactivated_professional',
+        `${target.fullName} (${target.role})`
+      );
+    }
     setProfessionals((prev) => prev.map((professional) =>
       professional.id === professionalId ? { ...professional, isActive } : professional
     ));
-  }, []);
+  }, [professionals, writeAudit]);
 
   const removeProfessional = useCallback(async (professionalId: string): Promise<{ error?: string }> => {
+    const target = professionals.find((p) => p.id === professionalId);
     const { error: rpcError } = await supabase.rpc('permanently_remove_professional', {
       p_professional_id: professionalId,
     });
@@ -853,8 +911,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ...c,
       careTeamIds: c.careTeamIds.filter((id) => id !== professionalId),
     })));
+    if (target) writeAudit('removed_professional', `${target.fullName} (${target.role})`);
     return {};
-  }, []);
+  }, [professionals, writeAudit]);
 
   const requestJoinTeam = useCallback(async (childId: string, professionalId: string, reason: string): Promise<{ error?: string }> => {
     const { error } = await supabase
@@ -892,6 +951,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const approveJoinRequest = useCallback(async (requestId: string) => {
     const jr = joinRequests.find((r) => r.id === requestId);
     if (!jr) return;
+    const child = childrenList.find((c) => c.id === jr.childId);
+    const professional = professionals.find((p) => p.id === jr.professionalId);
     const { error: updateError } = await supabase
       .from('join_requests')
       .update({ status: 'Approved' })
@@ -911,18 +972,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
           : c
       )
     );
-  }, [joinRequests]);
+    if (child && professional) {
+      writeAudit('approved_join_request', `${professional.fullName} joined ${child.firstName}'s care team`);
+    }
+  }, [joinRequests, childrenList, professionals, writeAudit]);
 
   const denyJoinRequest = useCallback(async (requestId: string) => {
+    const jr = joinRequests.find((r) => r.id === requestId);
     const { error } = await supabase
       .from('join_requests')
       .update({ status: 'Denied' })
       .eq('id', requestId);
     if (error) { console.error('denyJoinRequest:', error); return; }
+    if (jr) {
+      const child = childrenList.find((c) => c.id === jr.childId);
+      const professional = professionals.find((p) => p.id === jr.professionalId);
+      if (child && professional) {
+        writeAudit('denied_join_request', `${professional.fullName}'s request to join ${child.firstName}'s care team`);
+      }
+    }
     setJoinRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status: 'Denied' as const } : r))
     );
-  }, []);
+  }, [joinRequests, childrenList, professionals, writeAudit]);
 
   const removeTeamMember = useCallback(async (childId: string, professionalId: string) => {
     const { error } = await supabase
@@ -1136,6 +1208,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     denyJoinRequest,
     removeTeamMember,
     mediaItems,
+    auditLog,
     getMediaForChild,
     uploadMedia,
     deleteMedia,
