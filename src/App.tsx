@@ -72,8 +72,8 @@ function AppContent() {
           {page === 'professionals' && <Professionals />}
           {page === 'messages' && <Messages />}
           {page === 'appointments' && <Appointments onOpenChild={openChild} />}
-          {page === 'audit' && <AuditLog />}
           {page === 'settings' && <AccountSettings />}
+          {page === 'audit' && <AuditLog />}
         </>
       )}
     </Layout>

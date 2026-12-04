@@ -5,7 +5,7 @@ import { useAuth } from '@/store/AuthContext';
 import { useData } from '@/store/DataContext';
 import { Avatar } from '@/components/Avatar';
 
-export type Page = 'dashboard' | 'children' | 'professionals' | 'messages' | 'appointments' | 'audit' | 'settings';
+export type Page = 'dashboard' | 'children' | 'professionals' | 'messages' | 'appointments' | 'settings' | 'audit';
 
 interface LayoutProps {
   current: Page;
@@ -13,14 +13,17 @@ interface LayoutProps {
   children: ReactNode;
 }
 
-const navItems: { key: Page; label: string; icon: typeof LayoutDashboard; adminOnly?: boolean }[] = [
+const navItems: { key: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'children', label: "Children's Profiles", icon: Heart },
   { key: 'professionals', label: 'Professionals', icon: Users },
   { key: 'messages', label: 'Messages', icon: MessageSquare },
   { key: 'appointments', label: 'Appointments', icon: Calendar },
-  { key: 'audit', label: 'Audit Log', icon: ClipboardList, adminOnly: true },
   { key: 'settings', label: 'Account Settings', icon: Settings },
+];
+
+const adminNavItems: { key: Page; label: string; icon: typeof LayoutDashboard }[] = [
+  { key: 'audit', label: 'Audit Log', icon: ClipboardList },
 ];
 
 export function Layout({ current, onNavigate, children }: LayoutProps) {
@@ -64,7 +67,7 @@ export function Layout({ current, onNavigate, children }: LayoutProps) {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.filter((item) => !item.adminOnly || isAdmin).map(({ key, label, icon: Icon }) => {
+          {navItems.map(({ key, label, icon: Icon }) => {
             const badge = badgeCounts[key];
             return (
               <button
@@ -86,6 +89,27 @@ export function Layout({ current, onNavigate, children }: LayoutProps) {
               </button>
             );
           })}
+          {isAdmin && (
+            <>
+              <div className="pt-3 pb-1 px-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-sand-400">Admin</p>
+              </div>
+              {adminNavItems.map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  onClick={() => handleNav(key)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                    current === key
+                      ? 'bg-teal-50 text-teal-700'
+                      : 'text-sand-600 hover:bg-sand-100 hover:text-sand-900'
+                  }`}
+                >
+                  <Icon className="w-4.5 h-4.5 flex-shrink-0" />
+                  <span className="truncate flex-1 text-left">{label}</span>
+                </button>
+              ))}
+            </>
+          )}
         </nav>
 
         <div className="px-3 py-4 border-t border-sand-200">

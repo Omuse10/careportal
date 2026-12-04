@@ -19,6 +19,8 @@ import type {
   Appointment,
   JoinRequest,
   MediaItem,
+  AuditEntry,
+  AuditAction,
 } from '@/types';
 
 // ---- DB row types (snake_case from Postgres) ----
@@ -142,6 +144,15 @@ interface MediaRow {
   created_at: string;
 }
 
+interface AuditRow {
+  id: string;
+  actor_id: string | null;
+  actor_name: string;
+  action: AuditAction;
+  target_label: string;
+  created_at: string;
+}
+
 // ---- Mappers ----
 function mapProfessional(r: ProfessionalRow): Professional {
   return {
@@ -182,6 +193,17 @@ function mapMedia(r: MediaRow, url?: string): MediaItem {
     title: r.title ?? '',
     createdAt: r.created_at,
     url,
+  };
+}
+
+function mapAudit(r: AuditRow): AuditEntry {
+  return {
+    id: r.id,
+    actorId: r.actor_id,
+    actorName: r.actor_name,
+    action: r.action,
+    targetLabel: r.target_label,
+    createdAt: r.created_at,
   };
 }
 
@@ -329,6 +351,8 @@ interface DataContextValue {
   getMyJoinRequests: (professionalId: string) => JoinRequest[];
   getPendingJoinRequests: () => JoinRequest[];
   mediaItems: MediaItem[];
+  auditLog: AuditEntry[];
+  refreshAuditLog: () => Promise<void>;
   getMediaForChild: (childId: string) => MediaItem[];
   uploadMedia: (childId: string, file: File, title: string) => Promise<{ error?: string }>;
   deleteMedia: (mediaId: string) => Promise<void>;
@@ -348,6 +372,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Load all data when the user is authenticated
@@ -363,6 +388,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setAppointments([]);
       setJoinRequests([]);
       setMediaItems([]);
+      setAuditLog([]);
       setLoading(false);
       return;
     }
@@ -459,6 +485,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .select('*')
         .order('created_at', { ascending: false });
       if (!cancelled) setJoinRequests((jrRows ?? []).map(mapJoinRequest));
+
+      // Load audit log (RLS returns rows only for admins)
+      const { data: auditRows } = await supabase
+        .from('audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (!cancelled) setAuditLog((auditRows ?? []).map(mapAudit));
 
       // Load media for visible children
       if (childIds.length > 0) {
@@ -632,6 +666,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [authUser, profile]);
 
   // ---- Mutations ----
+  const refreshAuditLog = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('audit_log')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) { console.error('refreshAuditLog:', error); return; }
+    setAuditLog(((data ?? []) as AuditRow[]).map(mapAudit));
+  }, []);
+
   const addNote = useCallback(async (note: Omit<Note, 'id'>) => {
     const { data, error } = await supabase
       .from('notes')
@@ -1136,6 +1180,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     denyJoinRequest,
     removeTeamMember,
     mediaItems,
+    auditLog,
+    refreshAuditLog,
     getMediaForChild,
     uploadMedia,
     deleteMedia,

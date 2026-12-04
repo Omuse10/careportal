@@ -123,24 +123,23 @@ export interface MediaItem {
   url?: string;
 }
 
-
 export type AuditAction =
-  | 'professional_removed'
-  | 'professional_deactivated'
-  | 'professional_reactivated'
-  | 'join_request_approved'
-  | 'join_request_denied'
-  | 'child_added'
-  | 'child_deleted'
-  | 'team_member_removed';
+  | 'approved_join_request'
+  | 'denied_join_request'
+  | 'deactivated_professional'
+  | 'reactivated_professional'
+  | 'removed_professional'
+  | 'added_child'
+  | 'removed_child'
+  | 'removed_team_member';
 
-export interface AuditLogEntry {
+export interface AuditEntry {
   id: string;
-  createdAt: string;
   actorId: string | null;
-  actorName: string | null;
+  actorName: string;
   action: AuditAction;
-  targetProfessionalId: string | null;
-  childId: string | null;
-  summary: string;
+  targetLabel: string;
+  createdAt: string;
 }
+
+

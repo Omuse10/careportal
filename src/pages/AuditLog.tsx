@@ -1,150 +1,155 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ClipboardList, RefreshCw, Loader2, AlertCircle, UserMinus, UserX, UserCheck,
-  CheckCircle2, XCircle, HeartOff, Heart, Users,
+  ClipboardList,
+  UserCheck,
+  UserX,
+  ShieldOff,
+  ShieldCheck,
+  Trash2,
+  Baby,
+  Users,
+  Search,
+  Loader2,
+  UserMinus,
+  RefreshCw,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/store/AuthContext';
-import { Badge } from '@/components/Badge';
-import type { AuditAction, AuditLogEntry } from '@/types';
+import { useData } from '@/store/DataContext';
+import type { AuditEntry } from '@/types';
 
-type BadgeColor = 'teal' | 'amber' | 'sky' | 'rose' | 'emerald' | 'violet' | 'sand' | 'indigo';
-
-const actionConfig: Record<AuditAction, { label: string; icon: typeof Users; color: BadgeColor }> = {
-  professional_removed: { label: 'Professional removed', icon: UserMinus, color: 'rose' },
-  professional_deactivated: { label: 'Deactivated', icon: UserX, color: 'amber' },
-  professional_reactivated: { label: 'Reactivated', icon: UserCheck, color: 'emerald' },
-  join_request_approved: { label: 'Request approved', icon: CheckCircle2, color: 'teal' },
-  join_request_denied: { label: 'Request denied', icon: XCircle, color: 'sand' },
-  child_added: { label: 'Child added', icon: Heart, color: 'sky' },
-  child_deleted: { label: 'Child deleted', icon: HeartOff, color: 'rose' },
-  team_member_removed: { label: 'Removed from team', icon: Users, color: 'violet' },
+const actionMeta: Record<
+  AuditEntry['action'],
+  { label: string; icon: typeof UserCheck; classes: string }
+> = {
+  approved_join_request: { label: 'Approved join request', icon: UserCheck, classes: 'bg-teal-50 text-teal-700 border-teal-200' },
+  denied_join_request: { label: 'Denied join request', icon: UserX, classes: 'bg-rose-50 text-rose-700 border-rose-200' },
+  deactivated_professional: { label: 'Deactivated professional', icon: ShieldOff, classes: 'bg-amber-50 text-amber-700 border-amber-200' },
+  reactivated_professional: { label: 'Reactivated professional', icon: ShieldCheck, classes: 'bg-sky-50 text-sky-700 border-sky-200' },
+  removed_professional: { label: 'Removed professional', icon: Trash2, classes: 'bg-rose-50 text-rose-700 border-rose-200' },
+  added_child: { label: 'Added child', icon: Baby, classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  removed_child: { label: 'Removed child', icon: Trash2, classes: 'bg-rose-50 text-rose-700 border-rose-200' },
+  removed_team_member: { label: 'Removed team member', icon: UserMinus, classes: 'bg-violet-50 text-violet-700 border-violet-200' },
 };
 
-type Filter = 'all' | 'professionals' | 'requests' | 'children';
-
-const filterActions: Record<Filter, AuditAction[] | null> = {
-  all: null,
-  professionals: ['professional_removed', 'professional_deactivated', 'professional_reactivated'],
-  requests: ['join_request_approved', 'join_request_denied'],
-  children: ['child_added', 'child_deleted', 'team_member_removed'],
-};
-
-const filterLabels: Record<Filter, string> = {
-  all: 'All',
-  professionals: 'Professionals',
-  requests: 'Join Requests',
-  children: 'Children & Teams',
-};
-
-const PAGE_SIZE = 100;
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const diffMin = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24 && d.toDateString() === now.toDateString()) return `${diffHr} hr ago`;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
+    ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
 
 export function AuditLog() {
-  const { profile } = useAuth();
-  const [entries, setEntries] = useState<AuditLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
+  const { auditLog, loading, refreshAuditLog } = useData();
+  const [query, setQuery] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const { data, error: fetchError } = await supabase
-      .from('audit_log')
-      .select('id, created_at, actor_id, actor_name, action, target_professional_id, child_id, summary')
-      .order('created_at', { ascending: false })
-      .limit(PAGE_SIZE);
-    setLoading(false);
-    if (fetchError) {
-      setError('Could not load the audit log. Please try again.');
-      return;
-    }
-    setEntries((data ?? []).map((r) => ({
-      id: r.id,
-      createdAt: r.created_at,
-      actorId: r.actor_id,
-      actorName: r.actor_name,
-      action: r.action as AuditAction,
-      targetProfessionalId: r.target_professional_id,
-      childId: r.child_id,
-      summary: r.summary,
-    })));
-  }, []);
+  const refresh = async () => {
+    setRefreshing(true);
+    await refreshAuditLog();
+    setRefreshing(false);
+  };
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    refreshAuditLog();
+  }, [refreshAuditLog]);
 
-  if (!profile?.isAdmin) return null;
-
-  const allowed = filterActions[filter];
-  const visible = allowed ? entries.filter((e) => allowed.includes(e.action)) : entries;
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return auditLog;
+    return auditLog.filter(
+      (e) =>
+        e.actorName.toLowerCase().includes(q) ||
+        e.targetLabel.toLowerCase().includes(q) ||
+        actionMeta[e.action]?.label.toLowerCase().includes(q)
+    );
+  }, [auditLog, query]);
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      <div className="flex items-start justify-between gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display font-bold text-2xl text-sand-900 mb-1">Audit Log</h1>
-          <p className="text-sm text-sand-500">Recent admin actions across the portal. Showing the latest {PAGE_SIZE}.</p>
+          <h1 className="font-display font-bold text-2xl text-sand-900 flex items-center gap-2.5">
+            <ClipboardList className="w-6 h-6 text-teal-600" />
+            Audit Log
+          </h1>
+          <p className="text-sm text-sand-600 mt-1">
+            A record of administrative actions across the portal.
+          </p>
         </div>
+        <div className="flex items-center gap-2">
         <button
-          onClick={load}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-white border border-sand-200 hover:border-teal-300 text-sand-700 text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
+          onClick={refresh}
+          disabled={refreshing}
+          title="Refresh"
+          className="p-2.5 rounded-xl border border-sand-300 bg-white text-sand-600 hover:text-teal-600 hover:border-teal-300 transition-colors disabled:opacity-60"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
         </button>
+        <div className="relative sm:w-72">
+          <Search className="w-4 h-4 text-sand-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name or action..."
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-sand-300 bg-white text-sm text-sand-900 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400 transition-all placeholder:text-sand-400"
+          />
+        </div>
+        </div>
       </div>
 
-      <div className="flex gap-1 p-1 bg-white rounded-xl shadow-soft border border-sand-200 w-fit max-w-full overflow-x-auto scrollbar-thin">
-        {(Object.keys(filterLabels) as Filter[]).map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-3 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
-              filter === f ? 'bg-teal-500 text-white shadow-sm' : 'text-sand-600 hover:text-teal-600'
-            }`}
-          >
-            {filterLabels[f]}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-sm">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+      {loading ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="w-7 h-7 text-teal-600 animate-spin" />
         </div>
-      )}
-
-      {loading && entries.length === 0 ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="w-6 h-6 text-teal-600 animate-spin" />
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-card border border-sand-200/50 p-10 text-center">
-          <ClipboardList className="w-8 h-8 text-sand-300 mx-auto mb-3" />
-          <p className="text-sm text-sand-500">No actions recorded yet.</p>
+      ) : filtered.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-card p-12 text-center">
+          <div className="w-14 h-14 bg-sand-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <ClipboardList className="w-7 h-7 text-sand-400" />
+          </div>
+          <h3 className="font-display font-bold text-lg text-sand-900 mb-1">
+            {query ? 'No matching actions' : 'No activity yet'}
+          </h3>
+          <p className="text-sm text-sand-500">
+            {query
+              ? 'Try a different name or search term.'
+              : 'Administrative actions — like approving care-team requests or removing professionals — will appear here as they happen.'}
+          </p>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl shadow-card border border-sand-200/50 divide-y divide-sand-100">
-          {visible.map((entry) => {
-            const cfg = actionConfig[entry.action] ?? { label: entry.action, icon: ClipboardList, color: 'sand' as const };
-            const Icon = cfg.icon;
+        <div className="bg-white rounded-2xl shadow-card divide-y divide-sand-100 overflow-hidden">
+          {filtered.map((entry) => {
+            const meta = actionMeta[entry.action] ?? {
+              label: entry.action,
+              icon: Users,
+              classes: 'bg-sand-100 text-sand-700 border-sand-200',
+            };
+            const Icon = meta.icon;
             return (
-              <div key={entry.id} className="flex items-start gap-4 p-4">
-                <div className="w-9 h-9 rounded-xl bg-sand-50 flex items-center justify-center flex-shrink-0">
-                  <Icon className="w-4 h-4 text-sand-600" />
+              <div
+                key={entry.id}
+                className="flex items-start gap-4 px-5 py-4 hover:bg-sand-50 transition-colors"
+              >
+                <div className={`w-9 h-9 rounded-lg border flex items-center justify-center flex-shrink-0 ${meta.classes}`}>
+                  <Icon className="w-4.5 h-4.5" />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-sand-900">{entry.summary}</p>
-                  <p className="text-xs text-sand-500 mt-0.5">
-                    by {entry.actorName ?? 'System'} · {new Date(entry.createdAt).toLocaleString('en-GB', {
-                      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                    })}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-sand-900 leading-relaxed">
+                    <span className="font-semibold">{entry.actorName}</span>{' '}
+                    <span className="text-sand-600">— {meta.label.toLowerCase()}:</span>{' '}
+                    <span className="font-medium">{entry.targetLabel}</span>
+                  </p>
+                  <p className="text-xs text-sand-400 mt-0.5" title={new Date(entry.createdAt).toLocaleString()}>
+                    {formatWhen(entry.createdAt)}
                   </p>
                 </div>
-                <div className="flex-shrink-0 hidden sm:block">
-                  <Badge color={cfg.color}>{cfg.label}</Badge>
-                </div>
+                <span className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-semibold flex-shrink-0 ${meta.classes}`}>
+                  {meta.label}
+                </span>
               </div>
             );
           })}
