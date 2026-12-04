@@ -1,9 +1,9 @@
 {
-  "projectId": "73160023",
+  "projectId": "73430561",
   "functions": {
     "remove-auth-user": {
       "hasChanged": false,
-      "hash": "43f8ecf9d01f4f189ae5e7760911daafbf589738f743a921b711fc37531726c1"
+      "hash": "97c5709360f7b921a12e6cd5c97ea3b0e89385eb090b89911474451bf4c1febc"
     },
     "seed-demo-users": {
       "hasChanged": false,
@@ -11,7 +11,11 @@
     },
     "update-auth-email": {
       "hasChanged": false,
-      "hash": "d1df348afbeb40d13695a329f84567c75c49a02d050f891bc751128f1be5394c"
+      "hash": "a75d586d12a9c2b355ebbb67e7d905c5afe6e7d4ebfc478833f7460261a12b33"
+    },
+    "update-auth-password": {
+      "hasChanged": false,
+      "hash": "0aeca4192a3021f4499757133dea9303680a351cb60c3be1aaaded8d21333f9e"
     }
   }
 }
