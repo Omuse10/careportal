@@ -3,19 +3,19 @@
   "functions": {
     "remove-auth-user": {
       "hasChanged": false,
-      "hash": "97c5709360f7b921a12e6cd5c97ea3b0e89385eb090b89911474451bf4c1febc"
+      "hash": "dc3b5d97c2824ce88424f962db9da3ca81707ef2315012afc51a41ebb469efe9"
     },
     "seed-demo-users": {
       "hasChanged": false,
-      "hash": "97283d486503a5b178fc838c8df47e7d65a4126f995517d4a4480cdd5d0defb1"
+      "hash": "ab2759cbddcf46b61a6b3952b2e0544bc3a5ab69a3e2894edb740915c1cfc913"
     },
     "update-auth-email": {
       "hasChanged": false,
-      "hash": "a75d586d12a9c2b355ebbb67e7d905c5afe6e7d4ebfc478833f7460261a12b33"
+      "hash": "a1cd7892dae0d2fb67d782e64ccaddb883dab43c7a7002aa357f68917837c045"
     },
     "update-auth-password": {
       "hasChanged": false,
-      "hash": "0aeca4192a3021f4499757133dea9303680a351cb60c3be1aaaded8d21333f9e"
+      "hash": "a2af0d71c767485e1f817db56af327467a175c78c026aeaa4c13a19873757526"
     }
   }
 }
