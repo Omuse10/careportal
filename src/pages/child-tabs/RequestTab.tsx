@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UserPlus, Send, CheckCircle2, Clock, XCircle, Info, Mail, ArrowRight } from 'lucide-react';
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { Modal } from '@/components/Modal';
-import type { Child, ProfessionalRole, Professional } from '@/types';
+import { supabase } from '@/lib/supabase';
+import type { Child, Professional } from '@/types';
 
-const specialistTypes: ProfessionalRole[] = [
+const specialistTypes = [
   'Occupational Therapist',
   'Speech Therapist',
   'Physiotherapist',
@@ -16,7 +17,7 @@ const specialistTypes: ProfessionalRole[] = [
   'Music Therapist',
 ];
 
-function pluralizeRole(role: ProfessionalRole): string {
+function pluralizeRole(role: string): string {
   if (role.endsWith('s')) return role;
   return role + 's';
 }
@@ -25,12 +26,16 @@ export function RequestTab({ child }: { child: Child }) {
   const { professionals, getSupportRequestsForChild, addSupportRequest, updateSupportRequestStatus, getProfessional } = useData();
   const { profile } = useAuth();
   const [showModal, setShowModal] = useState(false);
-  const [selectedType, setSelectedType] = useState<ProfessionalRole | ''>('');
+  const [selectedType, setSelectedType] = useState('');
   const [areaOfExpertise, setAreaOfExpertise] = useState('');
   const [targetId, setTargetId] = useState<string | ''>('');
   const [isGeneral, setIsGeneral] = useState(false);
   const [reason, setReason] = useState('');
   const [browseProf, setBrowseProf] = useState<Professional | null>(null);
+  const [customCategory, setCustomCategory] = useState('');
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<string[]>(specialistTypes);
+  const [aiSuggestion, setAiSuggestion] = useState<{ category: string; explanation: string } | null>(null);
 
   const requests = getSupportRequestsForChild(child.id);
 
@@ -49,10 +54,15 @@ export function RequestTab({ child }: { child: Child }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedType || !reason.trim() || !profile) return;
+
+    if (customCategory.trim()) {
+      await saveCustomCategory();
+    }
+
     await addSupportRequest({
       childId: child.id,
       requestedById: profile.id,
-      specialistType: selectedType as ProfessionalRole,
+      specialistType: selectedType,
       areaOfExpertise: areaOfExpertise.trim() || undefined,
       targetProfessionalId: isGeneral ? undefined : (targetId || undefined),
       isGeneralRequest: isGeneral,
@@ -64,6 +74,7 @@ export function RequestTab({ child }: { child: Child }) {
     setTargetId('');
     setIsGeneral(false);
     setReason('');
+    setAiSuggestion(null);
   };
 
   const statusConfig = {
@@ -71,6 +82,91 @@ export function RequestTab({ child }: { child: Child }) {
     Accepted: { icon: CheckCircle2, color: 'teal' as const, label: 'Accepted' },
     Declined: { icon: XCircle, color: 'rose' as const, label: 'Declined' },
   };
+
+  const normalizeCategory = (value: string) =>
+    value.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  const saveCustomCategory = async () => {
+    const cleaned = customCategory.trim().replace(/\s+/g, ' ');
+    if (!cleaned) return;
+
+    const normalized = normalizeCategory(cleaned);
+    const existing = categories.find((category) => normalizeCategory(category) === normalized);
+    if (existing) {
+      setSelectedType(existing);
+      setCustomCategory('');
+      setCategoryError(null);
+      return;
+    }
+
+    if (!profile) {
+      setCategoryError('Sign in before saving a specialist category.');
+      return;
+    }
+
+    const { error } = await supabase
+      .from('specialist_categories')
+      .upsert(
+        { name: cleaned, normalized_name: normalized, created_by: profile.id },
+        { onConflict: 'normalized_name', ignoreDuplicates: true }
+      );
+
+    if (error) {
+      setCategoryError(error.message || 'Could not save the category.');
+      return;
+    }
+
+    setCategories((previous) =>
+      previous.some((category) => normalizeCategory(category) === normalized)
+        ? previous
+        : [...previous, cleaned]
+    );
+    setSelectedType(cleaned);
+    setCustomCategory('');
+    setCategoryError(null);
+  };
+
+  const requestAiSuggestion = () => {
+    const text = customCategory.trim();
+    if (!text) {
+      setCategoryError('Enter a specialist requirement before requesting a suggestion.');
+      return;
+    }
+
+    const normalized = normalizeCategory(text);
+    const exactMatch = categories.find((category) =>
+      normalizeCategory(category) === normalized
+    );
+
+    if (exactMatch) {
+      setAiSuggestion({
+        category: exactMatch,
+        explanation: 'This text matches an existing specialist category.',
+      });
+    } else {
+      setAiSuggestion({
+        category: text.replace(/\b\w/g, (letter) => letter.toUpperCase()),
+        explanation: 'No existing category is an exact match. Review this suggested category before saving.',
+      });
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('specialist_categories')
+      .select('name')
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const saved = (data ?? []).map((row: { name: string }) => row.name);
+        setCategories(() => {
+          const combined = [...specialistTypes, ...saved];
+          return Array.from(new Map(combined.map((category) => [normalizeCategory(category), category])).values());
+        });
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -199,7 +295,7 @@ export function RequestTab({ child }: { child: Child }) {
               1. Type of specialist needed <span className="text-accent-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {specialistTypes.map((type) => (
+              {categories.map((type) => (
                 <button
                   key={type}
                   type="button"
@@ -306,6 +402,72 @@ export function RequestTab({ child }: { child: Child }) {
               placeholder="Explain what support is needed. Avoid including sensitive child details — the specialist will be granted case access upon acceptance."
             />
             <p className="text-xs text-sand-400 mt-1">Sensitive child information is only shared after the specialist is authorised for this case.</p>
+          </div>
+
+          {/* Custom category and AI suggestion */}
+          <div className="mt-3 space-y-2">
+            <label className="block text-sm font-medium text-sand-700">Custom specialist requirement</label>
+            <input
+              type="text"
+              value={customCategory}
+              onChange={(e) => setCustomCategory(e.target.value)}
+              className={inputClass}
+              placeholder="Type a specialist category if not listed"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={saveCustomCategory}
+                className="px-3 py-2 rounded-lg border border-teal-300 text-teal-700 text-xs font-semibold hover:bg-teal-50"
+              >
+                Save Category
+              </button>
+              <button
+                type="button"
+                onClick={requestAiSuggestion}
+                className="px-3 py-2 rounded-lg border border-sand-300 text-sand-700 text-xs font-semibold hover:bg-sand-50"
+              >
+                Request AI Suggestion
+              </button>
+            </div>
+
+            {aiSuggestion && (
+              <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 space-y-2">
+                <p className="text-xs text-sand-500">AI-assisted recommendation — professional approval required</p>
+                <input
+                  type="text"
+                  value={aiSuggestion.category}
+                  onChange={(e) => setAiSuggestion({ ...aiSuggestion, category: e.target.value })}
+                  className={inputClass}
+                  aria-label="Edit AI suggested category"
+                />
+                <p className="text-xs text-sand-600">{aiSuggestion.explanation}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomCategory(aiSuggestion.category);
+                      setSelectedType(aiSuggestion.category);
+                      setAiSuggestion(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiSuggestion(null)}
+                    className="px-3 py-1.5 rounded-lg border border-sand-300 text-sand-600 text-xs font-semibold"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {categoryError && (
+              <p className="text-xs text-rose-600">{categoryError}</p>
+            )}
           </div>
 
           <button

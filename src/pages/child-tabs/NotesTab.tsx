@@ -19,6 +19,8 @@ export function NotesTab({ child }: { child: Child }) {
     recommendations: '',
     nextSteps: '',
   });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const noteAuthors = Array.from(new Set(allNotes.map((n) => n.professionalId)))
     .map((id) => getProfessional(id))
@@ -40,13 +42,23 @@ export function NotesTab({ child }: { child: Child }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.observations.trim() || !profile) return;
-    await addNote({
+    if (submitting || !form.observations.trim() || !profile) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    const result = await addNote({
       childId: child.id,
       professionalId: profile.id,
       date: new Date().toISOString().slice(0, 10),
-      ...form,
+      observations: form.observations.trim(),
+      activitiesProvided: form.activitiesProvided.trim(),
+      recommendations: form.recommendations.trim(),
+      nextSteps: form.nextSteps.trim(),
     });
+    setSubmitting(false);
+    if (result.error) {
+      setSubmitError(result.error);
+      return;
+    }
     setForm({ observations: '', activitiesProvided: '', recommendations: '', nextSteps: '' });
     setShowForm(false);
   };
@@ -187,12 +199,29 @@ export function NotesTab({ child }: { child: Child }) {
               placeholder="What should happen next?"
             />
           </FormField>
+          {submitError && (
+            <div className="px-3 py-2.5 bg-rose-50 border border-rose-200 rounded-lg text-sm text-rose-600">
+              {submitError}
+            </div>
+          )}
           <button
             type="submit"
-            disabled={!form.observations.trim()}
+            disabled={!form.observations.trim() || submitting}
             className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
           >
-            <Plus className="w-4 h-4" /> Save Note
+            {submitting ? (
+              <>
+                <svg className="animate-spin h-4 w-4 mr-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                Saving…
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" /> Save Note
+              </>
+            )}
           </button>
         </form>
       </Modal>

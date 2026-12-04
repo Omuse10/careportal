@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart, Users, ShieldCheck, Sparkles, ArrowRight, Loader2 } from 'lucide-react';
+import { Heart, ArrowRight, Loader2 } from 'lucide-react';
 import { useAuth } from '@/store/AuthContext';
 import type { ProfessionalRole } from '@/types';
 
@@ -78,47 +78,21 @@ export function LoginPage({ onForgotPassword }: { onForgotPassword: () => void }
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
       {/* Left panel — branding */}
-      <div className="lg:w-2/5 bg-gradient-to-br from-teal-600 via-teal-700 to-teal-800 text-white p-8 lg:p-12 flex flex-col justify-between relative overflow-hidden">
+      <div className="lg:w-2/5 bg-gradient-to-br from-teal-600 via-teal-700 to-teal-800 text-white p-8 lg:p-12 flex flex-col items-center justify-center relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-teal-500/20 rounded-full blur-3xl -translate-y-1/3 translate-x-1/3" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-amber-400/10 rounded-full blur-2xl translate-y-1/3" />
 
         <div className="relative">
-          <div className="flex items-center gap-3 mb-12">
+          <div className="flex items-center justify-center gap-3">
             <div className="w-11 h-11 bg-white/15 rounded-xl flex items-center justify-center backdrop-blur-sm">
               <Heart className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="font-display font-bold text-xl leading-tight">Children's Collaborative</h1>
+              <h1 className="font-display font-bold text-xl leading-tight">Children&apos;s Collaborative</h1>
               <h1 className="font-display font-bold text-xl leading-tight">Care Portal</h1>
             </div>
           </div>
-
-          <h2 className="font-display font-bold text-3xl lg:text-4xl leading-tight mb-4">
-            Every child deserves a connected care team.
-          </h2>
-          {/* <p className="text-teal-100 text-base leading-relaxed mb-8 max-w-md">
-            A secure space where teachers, therapists, and doctors collaborate to support children with developmental needs — with the child at the centre of everything.
-          </p> */}
-
-          <div className="space-y-4">
-            {[
-              { icon: Users, text: 'Connect specialists across disciplines' },
-              { icon: ShieldCheck, text: 'Secure authentication & authorised access' },
-              { icon: Sparkles, text: 'Child-centred progress tracking' },
-            ].map(({ icon: Icon, text }) => (
-              <div key={text} className="flex items-center gap-3 text-teal-50">
-                <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <span className="text-sm">{text}</span>
-              </div>
-            ))}
-          </div>
         </div>
-
-        <p className="text-teal-200/60 text-xs relative mt-8">
-          All data is stored securely. Access to child records requires authorisation.
-        </p>
       </div>
 
       {/* Right panel — auth */}

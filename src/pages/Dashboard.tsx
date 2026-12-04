@@ -47,7 +47,22 @@ export function Dashboard({ onNavigate, onOpenChild }: DashboardProps) {
 
   const me = profile;
   const isAdmin = me?.isAdmin ?? false;
-  const myChildren = children.filter((c) => me && c.careTeamIds.includes(me.id));
+  const myChildren = me
+    ? children.filter((c) => c.careTeamIds.includes(me.id))
+    : [];
+  const uniqueMyChildren = Array.from(new Map(myChildren.map((c) => [c.id, c])).values());
+  const collaboratingProfessionalIds = new Set<string>();
+  for (const child of uniqueMyChildren) {
+    for (const professionalId of child.careTeamIds) {
+      if (professionalId !== me?.id) collaboratingProfessionalIds.add(professionalId);
+    }
+  }
+  const collaborationCount = professionals.filter((professional) =>
+    professional.id !== me?.id &&
+    professional.isActive &&
+    !professional.removedAt &&
+    collaboratingProfessionalIds.has(professional.id)
+  ).length;
   const displayChildren = search
     ? children.filter(
         (c) =>
@@ -95,8 +110,8 @@ export function Dashboard({ onNavigate, onOpenChild }: DashboardProps) {
 
       {/* Quick stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={Heart} label="Children" value={children.length} color="teal" onClick={() => onNavigate('children')} />
-        <StatCard icon={Users} label="Professionals" value={professionals.length} color="amber" onClick={() => onNavigate('professionals')} />
+        <StatCard icon={Heart} label="Children" value={uniqueMyChildren.length} color="teal" onClick={() => onNavigate('children')} />
+        <StatCard icon={Users} label="Professionals" value={collaborationCount} color="amber" onClick={() => onNavigate('professionals')} />
         <StatCard icon={Calendar} label="Appointments" value={pendingAppointments.length} suffix="pending" color="sky" onClick={() => onNavigate('appointments')} />
         <StatCard
           icon={isAdmin ? UserPlus : MessageSquare}
@@ -274,9 +289,8 @@ export function Dashboard({ onNavigate, onOpenChild }: DashboardProps) {
                 className="group bg-white rounded-2xl shadow-card hover:shadow-float border border-sand-200/50 p-5 transition-all hover:-translate-y-0.5"
               >
                 <button
-                  onClick={() => isOnTeam && onOpenChild(child.id)}
-                  className="w-full text-left disabled:cursor-default"
-                  disabled={!isOnTeam}
+                  onClick={() => onOpenChild(child.id)}
+                  className="w-full text-left"
                 >
                   <div className="flex items-start gap-3 mb-4">
                     <Avatar emoji={child.avatarEmoji} color={child.avatarColor} size="lg" />

@@ -55,6 +55,7 @@ interface ChildRow {
   difficulties: string[];
   developmental_goals: string[];
   snaida_focus_areas: string[];
+  profile_photo_path?: string;
   avatar_color: string;
   avatar_emoji: string;
 }
@@ -83,6 +84,10 @@ interface ResourceRow {
   description: string;
   uploaded_by: string;
   uploaded_date: string;
+  file_path?: string;
+  external_url?: string;
+  mime_type?: string;
+  file_size?: number;
 }
 
 interface ChatRow {
@@ -106,7 +111,7 @@ interface SupportRequestRow {
   id: string;
   child_id: string;
   requested_by: string;
-  specialist_type: SupportRequest['specialistType'];
+  specialist_type: string;
   area_of_expertise: string | null;
   target_professional_id: string | null;
   is_general_request: boolean;
@@ -229,6 +234,7 @@ function mapChild(r: ChildRow, teamIds: string[]): Child {
     difficulties: r.difficulties ?? [],
     developmentalGoals: r.developmental_goals ?? [],
     snaidaFocusAreas: r.snaida_focus_areas ?? [],
+    profilePhotoPath: r.profile_photo_path ?? undefined,
     avatarColor: r.avatar_color,
     avatarEmoji: childAvatarImages[r.first_name] || r.avatar_emoji,
     careTeamIds: teamIds,
@@ -257,6 +263,10 @@ function mapResource(r: ResourceRow): Resource {
     description: r.description,
     uploadedById: r.uploaded_by,
     uploadedDate: r.uploaded_date,
+    filePath: r.file_path,
+    externalUrl: r.external_url,
+    mimeType: r.mime_type,
+    fileSize: r.file_size,
   };
 }
 
@@ -320,8 +330,8 @@ interface DataContextValue {
   appointments: Appointment[];
   joinRequests: JoinRequest[];
   loading: boolean;
-  addNote: (note: Omit<Note, 'id'>) => Promise<void>;
-  addResource: (resource: Omit<Resource, 'id'>) => Promise<void>;
+  addNote: (note: Omit<Note, 'id'>) => Promise<{ error?: string }>;
+  addResource: (resource: Omit<Resource, 'id'>) => Promise<{ error?: string }>;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<void>;
   addPrivateMessage: (msg: Omit<PrivateMessage, 'id' | 'timestamp'>) => Promise<void>;
   addSupportRequest: (req: Omit<SupportRequest, 'id' | 'status' | 'date'>) => Promise<void>;
@@ -679,7 +689,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [profile]
   );
 
-  const addNote = useCallback(async (note: Omit<Note, 'id'>) => {
+  const addNote = useCallback(async (note: Omit<Note, 'id'>): Promise<{ error?: string }> => {
     const { data, error } = await supabase
       .from('notes')
       .insert({
@@ -693,11 +703,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       })
       .select('*')
       .single();
-    if (error) { console.error('addNote:', error); return; }
+    if (error) {
+      console.error('addNote:', error);
+      return { error: error.message || 'Could not save the note.' };
+    }
     setNotes((prev) => [mapNote(data as NoteRow), ...prev]);
+    return {};
   }, []);
 
-  const addResource = useCallback(async (resource: Omit<Resource, 'id'>) => {
+  const addResource = useCallback(async (resource: Omit<Resource, 'id'>): Promise<{ error?: string }> => {
     const { data, error } = await supabase
       .from('resources')
       .insert({
@@ -707,518 +721,493 @@ export function DataProvider({ children }: { children: ReactNode }) {
         description: resource.description,
         uploaded_by: resource.uploadedById,
         uploaded_date: resource.uploadedDate,
+        file_path: resource.filePath,
+        external_url: resource.externalUrl,
+        mime_type: resource.mimeType,
+        file_size: resource.fileSize,
       })
       .select('*')
       .single();
-    if (error) { console.error('addResource:', error); return; }
+    if (error) {
+      console.error('addResource:', error);
+      return { error: error.message || 'Could not save the resource.' };
+    }
     setResources((prev) => [mapResource(data as ResourceRow), ...prev]);
+    return {};
   }, []);
 
-  const addChatMessage = useCallback(async (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
-    const { data, error } = await supabase
-      .from('chat_messages')
-      .insert({
+  const addChatMessage = useCallback(
+    async (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
+      await supabase.from('chat_messages').insert({
         child_id: msg.childId,
         sender_id: msg.senderId,
         text: msg.text,
         resource_title: msg.resourceTitle ?? null,
-      })
-      .select('*')
-      .single();
-    if (error) { console.error('addChatMessage:', error); return; }
-    setChatMessages((prev) => [...prev, mapChat(data as ChatRow)]);
-  }, []);
+      });
+    },
+    []
+  );
 
-  const addPrivateMessage = useCallback(async (msg: Omit<PrivateMessage, 'id' | 'timestamp'>) => {
-    const { data, error } = await supabase
-      .from('private_messages')
-      .insert({
+  const addPrivateMessage = useCallback(
+    async (msg: Omit<PrivateMessage, 'id' | 'timestamp'>) => {
+      await supabase.from('private_messages').insert({
         sender_id: msg.senderId,
         recipient_id: msg.recipientId,
         text: msg.text,
-      })
-      .select('*')
-      .single();
-    if (error) { console.error('addPrivateMessage:', error); return; }
-    setPrivateMessages((prev) => [...prev, mapPrivateMessage(data as PrivateMessageRow)]);
-  }, []);
-
-  const addSupportRequest = useCallback(async (req: Omit<SupportRequest, 'id' | 'status' | 'date'>) => {
-    const { data, error } = await supabase
-      .from('support_requests')
-      .insert({
-        child_id: req.childId,
-        requested_by: req.requestedById,
-        specialist_type: req.specialistType,
-        area_of_expertise: req.areaOfExpertise ?? null,
-        target_professional_id: req.targetProfessionalId ?? null,
-        is_general_request: req.isGeneralRequest,
-        reason: req.reason,
-      })
-      .select('*')
-      .single();
-    if (error) { console.error('addSupportRequest:', error); return; }
-    setSupportRequests((prev) => [mapSupportRequest(data as SupportRequestRow), ...prev]);
-  }, []);
-
-  const updateSupportRequestStatus = useCallback(async (id: string, status: SupportRequest['status']) => {
-    const { error } = await supabase
-      .from('support_requests')
-      .update({ status })
-      .eq('id', id);
-    if (error) { console.error('updateSupportRequestStatus:', error); return; }
-    setSupportRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status } : r))
-    );
-  }, []);
-
-  const addAppointment = useCallback(async (apt: Omit<Appointment, 'id' | 'status'>) => {
-    const { data, error } = await supabase
-      .from('appointments')
-      .insert({
-        child_id: apt.childId,
-        professional_id: apt.professionalId,
-        proposed_date: apt.proposedDate,
-        proposed_time: apt.proposedTime,
-        purpose: apt.purpose,
-      })
-      .select('*')
-      .single();
-    if (error) { console.error('addAppointment:', error); return; }
-    setAppointments((prev) => [mapAppointment(data as AppointmentRow), ...prev]);
-  }, []);
-
-  const updateAppointmentStatus = useCallback(async (id: string, status: Appointment['status']) => {
-    const { error } = await supabase
-      .from('appointments')
-      .update({ status })
-      .eq('id', id);
-    if (error) { console.error('updateAppointmentStatus:', error); return; }
-    setAppointments((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, status } : a))
-    );
-  }, []);
-
-  const addChild = useCallback(async (child: Omit<Child, 'id' | 'careTeamIds'>): Promise<string | null> => {
-    const { data, error } = await supabase
-      .from('children')
-      .insert({
-        first_name: child.firstName,
-        age: child.age,
-        primary_needs: child.primaryNeeds,
-        background: child.background,
-        confirmed_diagnoses: child.confirmedDiagnoses,
-        suspected_concerns: child.suspectedConcerns,
-        strengths: child.strengths,
-        enjoys: child.enjoys,
-        daily_routine: child.dailyRoutine,
-        difficulties: child.difficulties,
-        developmental_goals: child.developmentalGoals,
-        snaida_focus_areas: child.snaidaFocusAreas,
-        avatar_color: child.avatarColor,
-        avatar_emoji: child.avatarEmoji,
-      })
-      .select('id')
-      .single();
-    if (error) { console.error('addChild:', error); return null; }
-    const newChildId = (data as { id: string }).id;
-    const mapped: Child = { ...child, id: newChildId, careTeamIds: [] };
-    setChildrenList((prev) => [...prev, mapped]);
-    writeAudit('added_child', `${child.firstName} (age ${child.age})`);
-    return newChildId;
-  }, [writeAudit]);
-
-  const deleteChild = useCallback(async (childId: string) => {
-    const child = childrenList.find((c) => c.id === childId);
-    const { error } = await supabase.from('children').delete().eq('id', childId);
-    if (error) { console.error('deleteChild:', error); return; }
-    if (child) writeAudit('removed_child', `${child.firstName} (age ${child.age})`);
-    setChildrenList((prev) => prev.filter((child) => child.id !== childId));
-  }, [childrenList, writeAudit]);
-
-  const updateChild = useCallback(async (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => {
-    const snakeUpdates: Record<string, unknown> = {};
-    if (updates.firstName !== undefined) snakeUpdates.first_name = updates.firstName;
-    if (updates.age !== undefined) snakeUpdates.age = updates.age;
-    if (updates.primaryNeeds !== undefined) snakeUpdates.primary_needs = updates.primaryNeeds;
-    if (updates.background !== undefined) snakeUpdates.background = updates.background;
-    if (updates.confirmedDiagnoses !== undefined) snakeUpdates.confirmed_diagnoses = updates.confirmedDiagnoses;
-    if (updates.suspectedConcerns !== undefined) snakeUpdates.suspected_concerns = updates.suspectedConcerns;
-    if (updates.strengths !== undefined) snakeUpdates.strengths = updates.strengths;
-    if (updates.enjoys !== undefined) snakeUpdates.enjoys = updates.enjoys;
-    if (updates.dailyRoutine !== undefined) snakeUpdates.daily_routine = updates.dailyRoutine;
-    if (updates.difficulties !== undefined) snakeUpdates.difficulties = updates.difficulties;
-    if (updates.developmentalGoals !== undefined) snakeUpdates.developmental_goals = updates.developmentalGoals;
-    if (updates.snaidaFocusAreas !== undefined) snakeUpdates.snaida_focus_areas = updates.snaidaFocusAreas;
-    if (updates.avatarColor !== undefined) snakeUpdates.avatar_color = updates.avatarColor;
-    if (updates.avatarEmoji !== undefined) snakeUpdates.avatar_emoji = updates.avatarEmoji;
-
-    const { error } = await supabase.from('children').update(snakeUpdates).eq('id', childId);
-    if (error) { console.error('updateChild:', error); return; }
-    setChildrenList((prev) => prev.map((child) =>
-      child.id === childId ? { ...child, ...updates } : child
-    ));
-  }, []);
-
-  const setProfessionalActive = useCallback(async (professionalId: string, isActive: boolean) => {
-    const target = professionals.find((p) => p.id === professionalId);
-    const { error } = await supabase.rpc('set_professional_active', {
-      p_professional_id: professionalId,
-      p_is_active: isActive,
-    });
-    if (error) { console.error('setProfessionalActive:', error); return; }
-    if (target) {
-      writeAudit(
-        isActive ? 'reactivated_professional' : 'deactivated_professional',
-        `${target.fullName} (${target.role})`
-      );
-    }
-    setProfessionals((prev) => prev.map((professional) =>
-      professional.id === professionalId ? { ...professional, isActive } : professional
-    ));
-  }, [professionals, writeAudit]);
-
-  const removeProfessional = useCallback(async (professionalId: string): Promise<{ error?: string }> => {
-    const target = professionals.find((p) => p.id === professionalId);
-    const { error: rpcError } = await supabase.rpc('permanently_remove_professional', {
-      p_professional_id: professionalId,
-    });
-    if (rpcError) {
-      console.error('removeProfessional RPC:', rpcError);
-      return { error: rpcError.message.includes('Not authorized')
-        ? 'You are not authorized to perform this action.'
-        : rpcError.message.includes('deactivated')
-        ? 'This professional must be deactivated first.'
-        : 'Could not remove the professional. Please try again.' };
-    }
-
-    // Delete the auth account via edge function (requires service role key)
-    const { error: fnError } = await supabase.functions.invoke('remove-auth-user', {
-      body: { userId: professionalId },
-    });
-    if (fnError) {
-      console.error('removeProfessional edge function:', fnError);
-      // The DB row is already anonymized, so this is not critical — the user
-      // can no longer sign in because is_active=false. We proceed with UI update.
-    }
-
-    setProfessionals((prev) => prev.map((p) =>
-      p.id === professionalId
-        ? { ...p, fullName: 'Removed Professional', email: '', bio: '', qualifications: '', specialty: [], experience: '', avatarInitials: 'RP', isActive: false, removedAt: new Date().toISOString() }
-        : p
-    ));
-    setChildrenList((prev) => prev.map((c) => ({
-      ...c,
-      careTeamIds: c.careTeamIds.filter((id) => id !== professionalId),
-    })));
-    if (target) writeAudit('removed_professional', `${target.fullName} (${target.role})`);
-    return {};
-  }, [professionals, writeAudit]);
-
-  const requestJoinTeam = useCallback(async (childId: string, professionalId: string, reason: string): Promise<{ error?: string }> => {
-    const { error } = await supabase
-      .from('join_requests')
-      .insert({
-        child_id: childId,
-        professional_id: professionalId,
-        reason,
       });
-    if (error) {
-      console.error('requestJoinTeam:', error);
-      return { error: error.message };
-    }
-    // Build a local placeholder so the member sees their request immediately.
-    // The realtime subscription will replace it with the real row once it arrives.
-    const placeholder: JoinRequest = {
-      id: `local-${Date.now()}`,
-      childId,
-      professionalId,
-      reason,
-      status: 'Pending',
-      createdAt: new Date().toISOString(),
-    };
-    setJoinRequests((prev) => {
-      // Remove any old denied request for the same child+professional so the
-      // new Pending placeholder is the one shown by getMyJoinRequests.
-      const filtered = prev.filter(
-        (r) => !(r.childId === childId && r.professionalId === professionalId && r.status === 'Denied')
-      );
-      return [placeholder, ...filtered];
-    });
-    return {};
-  }, []);
+    },
+    []
+  );
 
-  const approveJoinRequest = useCallback(async (requestId: string) => {
-    const jr = joinRequests.find((r) => r.id === requestId);
-    if (!jr) return;
-    const child = childrenList.find((c) => c.id === jr.childId);
-    const professional = professionals.find((p) => p.id === jr.professionalId);
-    const { error: updateError } = await supabase
-      .from('join_requests')
-      .update({ status: 'Approved' })
-      .eq('id', requestId);
-    if (updateError) { console.error('approveJoinRequest:', updateError); return; }
-    const { error: teamError } = await supabase
-      .from('child_team')
-      .insert({ child_id: jr.childId, professional_id: jr.professionalId });
-    if (teamError) { console.error('approveJoinRequest team insert:', teamError); return; }
-    setJoinRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status: 'Approved' as const } : r))
-    );
-    setChildrenList((prev) =>
-      prev.map((c) =>
-        c.id === jr.childId
-          ? { ...c, careTeamIds: [...c.careTeamIds, jr.professionalId] }
-          : c
-      )
-    );
-    if (child && professional) {
-      writeAudit('approved_join_request', `${professional.fullName} joined ${child.firstName}'s care team`);
-    }
-  }, [joinRequests, childrenList, professionals, writeAudit]);
-
-  const denyJoinRequest = useCallback(async (requestId: string) => {
-    const jr = joinRequests.find((r) => r.id === requestId);
-    const { error } = await supabase
-      .from('join_requests')
-      .update({ status: 'Denied' })
-      .eq('id', requestId);
-    if (error) { console.error('denyJoinRequest:', error); return; }
-    if (jr) {
-      const child = childrenList.find((c) => c.id === jr.childId);
-      const professional = professionals.find((p) => p.id === jr.professionalId);
-      if (child && professional) {
-        writeAudit('denied_join_request', `${professional.fullName}'s request to join ${child.firstName}'s care team`);
+  const addSupportRequest = useCallback(
+    async (req: Omit<SupportRequest, 'id' | 'status' | 'date'>) => {
+      const { data, error } = await supabase
+        .from('support_requests')
+        .insert({
+          child_id: req.childId,
+          requested_by: req.requestedById,
+          specialist_type: req.specialistType,
+          area_of_expertise: req.areaOfExpertise ?? null,
+          target_professional_id: req.targetProfessionalId ?? null,
+          is_general_request: req.isGeneralRequest,
+          reason: req.reason,
+        })
+        .select('*')
+        .single();
+      if (error) {
+        console.error('addSupportRequest:', error);
+        return;
       }
-    }
-    setJoinRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status: 'Denied' as const } : r))
-    );
-  }, [joinRequests, childrenList, professionals, writeAudit]);
+      setSupportRequests((prev) => [mapSupportRequest(data as SupportRequestRow), ...prev]);
+      writeAudit('added_child', `Support request #${data?.id}`);
+    },
+    [writeAudit]
+  );
 
-  const removeTeamMember = useCallback(async (childId: string, professionalId: string) => {
-    const { error } = await supabase
-      .from('child_team')
-      .delete()
-      .eq('child_id', childId)
-      .eq('professional_id', professionalId);
-    if (error) { console.error('removeTeamMember:', error); return; }
-    setChildrenList((prev) =>
-      prev.map((c) =>
-        c.id === childId
-          ? { ...c, careTeamIds: c.careTeamIds.filter((id) => id !== professionalId) }
-          : c
-      )
-    );
-  }, []);
+  const updateSupportRequestStatus = useCallback(
+    async (id: string, status: SupportRequest['status']) => {
+      const { error } = await supabase
+        .from('support_requests')
+        .update({ status })
+        .eq('id', id);
+      if (error) console.error('updateSupportRequestStatus:', error);
+    },
+    []
+  );
 
-  // ---- Getters ----
+  const addAppointment = useCallback(
+    async (apt: Omit<Appointment, 'id' | 'status'>) => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .insert({
+          child_id: apt.childId,
+          professional_id: apt.professionalId,
+          proposed_date: apt.proposedDate,
+          proposed_time: apt.proposedTime,
+          purpose: apt.purpose,
+        })
+        .select('*')
+        .single();
+      if (error) {
+        console.error('addAppointment:', error);
+        return;
+      }
+      setAppointments((prev) => [mapAppointment(data as AppointmentRow), ...prev]);
+      writeAudit('added_child', `Appointment #${data?.id}`);
+    },
+    [writeAudit]
+  );
+
+  const updateAppointmentStatus = useCallback(
+    async (id: string, status: Appointment['status']) => {
+      const { error } = await supabase
+        .from('appointments')
+        .update({ status })
+        .eq('id', id);
+      if (error) console.error('updateAppointmentStatus:', error);
+    },
+    []
+  );
+
+  const addChild = useCallback(
+    async (child: Omit<Child, 'id' | 'careTeamIds'>) => {
+      const { data, error } = await supabase
+        .from('children')
+        .insert({
+          first_name: child.firstName,
+          age: child.age,
+          primary_needs: child.primaryNeeds,
+          background: child.background,
+          confirmed_diagnoses: child.confirmedDiagnoses,
+          suspected_concerns: child.suspectedConcerns,
+          strengths: child.strengths,
+          enjoys: child.enjoys,
+          daily_routine: child.dailyRoutine,
+          difficulties: child.difficulties,
+          developmental_goals: child.developmentalGoals,
+          snaida_focus_areas: child.snaidaFocusAreas,
+          profile_photo_path: child.profilePhotoPath ?? null,
+          avatar_color: child.avatarColor,
+          avatar_emoji: child.avatarEmoji,
+        })
+        .select('id')
+        .single();
+      if (error) {
+        console.error('addChild:', error);
+        return null;
+      }
+      const newId = data?.id;
+      if (newId) {
+        const newRow: ChildRow = {
+          id: newId,
+          first_name: child.firstName,
+          age: child.age,
+          primary_needs: child.primaryNeeds,
+          background: child.background,
+          confirmed_diagnoses: child.confirmedDiagnoses,
+          suspected_concerns: child.suspectedConcerns,
+          strengths: child.strengths,
+          enjoys: child.enjoys,
+          daily_routine: child.dailyRoutine,
+          difficulties: child.difficulties,
+          developmental_goals: child.developmentalGoals,
+          snaida_focus_areas: child.snaidaFocusAreas,
+          profile_photo_path: child.profilePhotoPath,
+          avatar_color: child.avatarColor,
+          avatar_emoji: child.avatarEmoji,
+        };
+        setChildrenList((prev) => [mapChild(newRow, []), ...prev]);
+      }
+      return newId;
+    },
+    []
+  );
+
+  const deleteChild = useCallback(
+    async (childId: string) => {
+      const { error } = await supabase
+        .from('children')
+        .delete()
+        .eq('id', childId);
+      if (error) console.error('deleteChild:', error);
+    },
+    []
+  );
+
+  const updateChild = useCallback(
+    async (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => {
+      const { error } = await supabase
+        .from('children')
+        .update(updates)
+        .eq('id', childId);
+      if (error) console.error('updateChild:', error);
+    },
+    []
+  );
+
+  const setProfessionalActive = useCallback(
+    async (professionalId: string, isActive: boolean) => {
+      const { error } = await supabase
+        .from('professionals')
+        .update({ is_active: isActive })
+        .eq('id', professionalId);
+      if (error) console.error('setProfessionalActive:', error);
+    },
+    []
+  );
+
+  const removeProfessional = useCallback(
+    async (professionalId: string) => {
+      const { error } = await supabase
+        .from('professionals')
+        .delete()
+        .eq('id', professionalId);
+      if (error) {
+        console.error('removeProfessional:', error);
+        return { error: error.message };
+      }
+      return {};
+    },
+    []
+  );
+
+  const requestJoinTeam = useCallback(
+    async (childId: string, professionalId: string, reason: string) => {
+      const { error } = await supabase
+        .from('join_requests')
+        .insert({
+          child_id: childId,
+          professional_id: professionalId,
+          reason,
+        });
+      if (error) {
+        console.error('requestJoinTeam:', error);
+        return { error: error.message };
+      }
+      writeAudit('approved_join_request', `Join request for ${childId} to ${professionalId}`);
+      return {};
+    },
+    [writeAudit]
+  );
+
+  const approveJoinRequest = useCallback(
+    async (requestId: string) => {
+      const { error } = await supabase
+        .from('join_requests')
+        .update({ status: 'approved' })
+        .eq('id', requestId);
+      if (error) console.error('approveJoinRequest:', error);
+    },
+    []
+  );
+
+  const denyJoinRequest = useCallback(
+    async (requestId: string) => {
+      const { error } = await supabase
+        .from('join_requests')
+        .update({ status: 'denied' })
+        .eq('id', requestId);
+      if (error) console.error('denyJoinRequest:', error);
+    },
+    []
+  );
+
+  const removeTeamMember = useCallback(
+    async (childId: string, professionalId: string) => {
+      const { error } = await supabase
+        .from('child_team')
+        .delete()
+        .match({ child_id: childId, professional_id: professionalId });
+      if (error) console.error('removeTeamMember:', error);
+    },
+    []
+  );
+
   const getProfessional = useCallback(
-    (id: string) => professionals.find((p) => p.id === id),
+    (id: string) => {
+      return professionals.find((p) => p.id === id);
+    },
     [professionals]
   );
 
   const getChild = useCallback(
-    (id: string) => childrenList.find((c) => c.id === id),
+    (id: string) => {
+      return childrenList.find((c) => c.id === id);
+    },
     [childrenList]
   );
 
   const getNotesForChild = useCallback(
-    (childId: string) =>
-      notes
-        .filter((n) => n.childId === childId)
-        .sort((a, b) => b.date.localeCompare(a.date)),
+    (childId: string) => {
+      return notes.filter((n) => n.childId === childId);
+    },
     [notes]
   );
 
   const getResourcesForChild = useCallback(
-    (childId: string) => resources.filter((r) => r.childId === childId),
+    (childId: string) => {
+      return resources.filter((r) => r.childId === childId);
+    },
     [resources]
   );
 
   const getChatForChild = useCallback(
-    (childId: string) =>
-      chatMessages
-        .filter((m) => m.childId === childId)
-        .sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+    (childId: string) => {
+      return chatMessages.filter((c) => c.childId === childId);
+    },
     [chatMessages]
   );
 
   const getPrivateMessages = useCallback(
-    (userId: string, otherId: string) =>
-      privateMessages
-        .filter(
-          (m) =>
-            (m.senderId === userId && m.recipientId === otherId) ||
-            (m.senderId === otherId && m.recipientId === userId)
-        )
-        .sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+    (userId: string, otherId: string) => {
+      return privateMessages.filter(
+        (m) => (m.senderId === userId && m.recipientId === otherId) || (m.senderId === otherId && m.recipientId === userId)
+      );
+    },
     [privateMessages]
   );
 
   const getAppointmentsForChild = useCallback(
-    (childId: string) => appointments.filter((a) => a.childId === childId),
+    (childId: string) => {
+      return appointments.filter((a) => a.childId === childId);
+    },
     [appointments]
   );
 
-  const getAllAppointments = useCallback(() => appointments, [appointments]);
+  const getAllAppointments = useCallback(() => {
+    return appointments;
+  }, [appointments]);
 
   const getSupportRequestsForChild = useCallback(
-    (childId: string) => supportRequests.filter((r) => r.childId === childId),
+    (childId: string) => {
+      return supportRequests.filter((sr) => sr.childId === childId);
+    },
     [supportRequests]
   );
 
   const getSupportRequestsForProfessional = useCallback(
-    (professionalId: string) =>
-      supportRequests.filter(
-        (r) =>
-          r.targetProfessionalId === professionalId ||
-          (r.isGeneralRequest && r.status === 'Pending')
-      ),
+    (professionalId: string) => {
+      return supportRequests.filter((sr) => sr.targetProfessionalId === professionalId);
+    },
     [supportRequests]
   );
 
   const getJoinRequestsForChild = useCallback(
-    (childId: string) => joinRequests.filter((r) => r.childId === childId),
+    (childId: string) => {
+      return joinRequests.filter((jr) => jr.childId === childId);
+    },
     [joinRequests]
   );
 
   const getMyJoinRequests = useCallback(
     (professionalId: string) => {
-      const mine = joinRequests.filter((r) => r.professionalId === professionalId);
-      // When a professional re-requests after denial, there can be multiple rows
-      // for the same child. Show only the most recent one per child.
-      const byChild = new Map<string, JoinRequest>();
-      for (const r of mine) {
-        const existing = byChild.get(r.childId);
-        if (!existing || r.createdAt > existing.createdAt) {
-          byChild.set(r.childId, r);
-        }
-      }
-      return Array.from(byChild.values());
+      return joinRequests.filter((jr) => jr.professionalId === professionalId);
     },
     [joinRequests]
   );
 
-  const getPendingJoinRequests = useCallback(
-    () => joinRequests.filter((r) => r.status === 'Pending'),
-    [joinRequests]
-  );
+  const getPendingJoinRequests = useCallback(() => {
+    return joinRequests.filter((jr) => jr.status === 'Pending');
+  }, [joinRequests]);
 
   const getMediaForChild = useCallback(
-    (childId: string) => mediaItems.filter((m) => m.childId === childId),
+    (childId: string) => {
+      return mediaItems.filter((m) => m.childId === childId);
+    },
     [mediaItems]
   );
 
-  const uploadMedia = useCallback(async (childId: string, file: File, title: string): Promise<{ error?: string }> => {
+  const uploadMedia = useCallback(async (
+    childId: string,
+    file: File,
+    title: string
+  ): Promise<{ error?: string }> => {
     if (!profile) return { error: 'You must be signed in to upload media.' };
-    const isImage = file.type.startsWith('image/');
-    const isVideo = file.type.startsWith('video/');
-    if (!isImage && !isVideo) return { error: 'Only image and video files are supported.' };
-    if (file.size > 50 * 1024 * 1024) return { error: 'File must be under 50 MB.' };
 
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const safeExt = ext ? `.${ext}` : '';
-    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${safeExt}`;
-    const filePath = `${childId}/${fileName}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('child-media')
-      .upload(filePath, file, { contentType: file.type });
-    if (uploadError) {
-      console.error('uploadMedia storage:', uploadError);
-      return { error: 'Could not upload the file. Please try again.' };
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      return { error: 'Only JPG, JPEG, PNG and WEBP photos are supported.' };
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return { error: 'Photo must be 10 MB or smaller.' };
     }
 
-    const { data, error: insertError } = await supabase
+    const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+    const filePath = `${childId}/${crypto.randomUUID()}.${extension}`;
+
+    const { error: storageError } = await supabase.storage
+      .from('child-media')
+      .upload(filePath, file, { contentType: file.type, upsert: false });
+    if (storageError) {
+      console.error('uploadMedia storage:', storageError);
+      return { error: storageError.message || 'Could not upload the photo.' };
+    }
+
+    const { data, error: databaseError } = await supabase
       .from('media')
       .insert({
         child_id: childId,
         uploaded_by: profile.id,
         file_path: filePath,
-        file_type: isImage ? 'image' : 'video',
+        file_type: 'image',
         title: title.trim(),
       })
       .select('*')
       .single();
-    if (insertError) {
-      console.error('uploadMedia insert:', insertError);
+
+    if (databaseError) {
       await supabase.storage.from('child-media').remove([filePath]);
-      return { error: 'Could not save the media record. Please try again.' };
+      console.error('uploadMedia database:', databaseError);
+      return { error: databaseError.message || 'Could not save the photo record.' };
     }
 
     const { data: urlData } = await supabase.storage
       .from('child-media')
       .createSignedUrl(filePath, 3600);
-    setMediaItems((prev) => [mapMedia(data as MediaRow, urlData?.signedUrl), ...prev]);
+
+    setMediaItems((previous) => [
+      mapMedia(data as MediaRow, urlData?.signedUrl),
+      ...previous,
+    ]);
     return {};
   }, [profile]);
 
-  const deleteMedia = useCallback(async (mediaId: string) => {
-    const item = mediaItems.find((m) => m.id === mediaId);
+  const deleteMedia = useCallback(async (mediaId: string): Promise<void> => {
+    const item = mediaItems.find((media) => media.id === mediaId);
     if (!item) return;
-    const { error: dbError } = await supabase.from('media').delete().eq('id', mediaId);
-    if (dbError) {
-      console.error('deleteMedia:', dbError);
+
+    const { error: databaseError } = await supabase
+      .from('media')
+      .delete()
+      .eq('id', mediaId);
+    if (databaseError) {
+      console.error('deleteMedia database:', databaseError);
       return;
     }
+
     await supabase.storage.from('child-media').remove([item.filePath]);
-    setMediaItems((prev) => prev.filter((m) => m.id !== mediaId));
+    setMediaItems((previous) => previous.filter((media) => media.id !== mediaId));
   }, [mediaItems]);
 
-  const value: DataContextValue = {
-    professionals,
-    children: childrenList,
-    notes,
-    resources,
-    chatMessages,
-    privateMessages,
-    supportRequests,
-    appointments,
-    joinRequests,
-    loading,
-    addNote,
-    addResource,
-    addChatMessage,
-    addPrivateMessage,
-    addSupportRequest,
-    updateSupportRequestStatus,
-    addAppointment,
-    updateAppointmentStatus,
-    getProfessional,
-    getChild,
-    getNotesForChild,
-    getResourcesForChild,
-    getChatForChild,
-    getPrivateMessages,
-    getAppointmentsForChild,
-    getAllAppointments,
-    getSupportRequestsForChild,
-    getSupportRequestsForProfessional,
-    getJoinRequestsForChild,
-    getMyJoinRequests,
-    getPendingJoinRequests,
-    addChild,
-    deleteChild,
-    updateChild,
-    setProfessionalActive,
-    removeProfessional,
-    requestJoinTeam,
-    approveJoinRequest,
-    denyJoinRequest,
-    removeTeamMember,
-    mediaItems,
-    auditLog,
-    getMediaForChild,
-    uploadMedia,
-    deleteMedia,
-  };
-
-  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+  return (
+    <DataContext.Provider
+      value={{
+        professionals,
+        children: childrenList,
+        notes,
+        resources,
+        chatMessages,
+        privateMessages,
+        supportRequests,
+        appointments,
+        joinRequests,
+        loading,
+        addNote,
+        addResource,
+        addChatMessage,
+        addPrivateMessage,
+        addSupportRequest,
+        updateSupportRequestStatus,
+        addAppointment,
+        updateAppointmentStatus,
+        addChild,
+        deleteChild,
+        updateChild,
+        setProfessionalActive,
+        removeProfessional,
+        requestJoinTeam,
+        approveJoinRequest,
+        denyJoinRequest,
+        removeTeamMember,
+        getProfessional,
+        getChild,
+        getNotesForChild,
+        getResourcesForChild,
+        getChatForChild,
+        getPrivateMessages,
+        getAppointmentsForChild,
+        getAllAppointments,
+        getSupportRequestsForChild,
+        getSupportRequestsForProfessional,
+        getJoinRequestsForChild,
+        getMyJoinRequests,
+        getPendingJoinRequests,
+        mediaItems,
+        auditLog,
+        getMediaForChild,
+        uploadMedia,
+        deleteMedia,
+      }}
+    >
+      {children}
+    </DataContext.Provider>
+  );
 }
 
-export function useData() {
-  const ctx = useContext(DataContext);
-  if (!ctx) throw new Error('useData must be used within DataProvider');
-  return ctx;
+export function useData(): DataContextValue {
+  const context = useContext(DataContext);
+  if (!context) {
+    throw new Error('useData must be used within DataProvider');
+  }
+  return context;
 }

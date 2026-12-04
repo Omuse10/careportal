@@ -81,7 +81,7 @@ export function Appointments({ onOpenChild }: AppointmentsProps) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold">Schedule a meeting with Snaida</p>
-            <p className="text-xs text-teal-100">Book a 30-minute video call directly on her calendar</p>
+            <p className="text-xs text-teal-100">Request video calls directly. Up to an hour to chat and scheduled through Calendly.</p>
           </div>
           <ExternalLink className="w-4 h-4 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
         </a>

@@ -5,6 +5,7 @@ import { useAuth } from '@/store/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { Modal } from '@/components/Modal';
+import { supabase } from '@/lib/supabase';
 import type { Child, Resource } from '@/types';
 
 const typeConfig: Record<Resource['type'], { icon: typeof FileText; color: 'teal' | 'amber' | 'sky' | 'rose' | 'emerald' | 'violet'; bg: string; text: string }> = {
@@ -13,9 +14,11 @@ const typeConfig: Record<Resource['type'], { icon: typeof FileText; color: 'teal
   Educational: { icon: GraduationCap, color: 'sky', bg: 'bg-sky-50', text: 'text-sky-600' },
   Video: { icon: Video, color: 'rose', bg: 'bg-rose-50', text: 'text-rose-600' },
   Document: { icon: File, color: 'violet', bg: 'bg-violet-50', text: 'text-violet-600' },
+  Photo: { icon: Upload, color: 'emerald', bg: 'bg-emerald-50', text: 'text-emerald-600' },
+  Link: { icon: Video, color: 'sky', bg: 'bg-sky-50', text: 'text-sky-600' },
 };
 
-const typeFilterOptions: (Resource['type'] | 'All')[] = ['All', 'Worksheet', 'Therapy Exercise', 'Educational', 'Video', 'Document'];
+const typeFilterOptions: (Resource['type'] | 'All')[] = ['All', 'Worksheet', 'Therapy Exercise', 'Educational', 'Video', 'Document', 'Photo', 'Link'];
 
 export function ResourcesTab({ child }: { child: Child }) {
   const { getResourcesForChild, getProfessional, addResource } = useData();
@@ -29,6 +32,10 @@ export function ResourcesTab({ child }: { child: Child }) {
     type: 'Worksheet' as Resource['type'],
     description: '',
   });
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [externalUrl, setExternalUrl] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const filtered = resources.filter((r) => {
     if (typeFilter !== 'All' && r.type !== typeFilter) return false;
@@ -38,17 +45,100 @@ export function ResourcesTab({ child }: { child: Child }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.title.trim() || !profile) return;
-    await addResource({
-      childId: child.id,
-      title: form.title,
-      type: form.type,
-      description: form.description,
-      uploadedById: profile.id,
-      uploadedDate: new Date().toISOString().slice(0, 10),
-    });
-    setForm({ title: '', type: 'Worksheet', description: '' });
-    setShowForm(false);
+    if (submitting || !form.title.trim() || !profile) return;
+
+    setSubmitting(true);
+    setSubmitError(null);
+
+    let filePath: string | undefined;
+    let mimeType: string | undefined;
+    let fileSize: number | undefined;
+
+    try {
+      if (form.type === 'Link') {
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(externalUrl);
+        } catch {
+          setSubmitError('Enter a valid http:// or https:// URL.');
+          setSubmitting(false);
+          return;
+        }
+        if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+          setSubmitError('Enter a valid http:// or https:// URL.');
+          setSubmitting(false);
+          return;
+        }
+      } else if (selectedFile) {
+        const isDocument = form.type === 'Document';
+        const isPhoto = form.type === 'Photo';
+        const documentTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'];
+        const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+        if (isDocument && !documentTypes.includes(selectedFile.type)) {
+          setSubmitError('Documents must be PDF, DOC, DOCX or TXT files.');
+          setSubmitting(false);
+          return;
+        }
+        if (isPhoto && !photoTypes.includes(selectedFile.type)) {
+          setSubmitError('Photos must be JPG, JPEG, PNG or WEBP files.');
+          setSubmitting(false);
+          return;
+        }
+        if (selectedFile.size > 20 * 1024 * 1024) {
+          setSubmitError('Files must be 20 MB or smaller.');
+          setSubmitting(false);
+          return;
+        }
+
+        const extension = selectedFile.name.split('.').pop()?.toLowerCase() || 'file';
+        filePath = `${child.id}/resources/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage
+          .from('child-media')
+          .upload(filePath, selectedFile, { contentType: selectedFile.type, upsert: false });
+        if (uploadError) {
+          setSubmitError(uploadError.message || 'Could not upload the resource.');
+          setSubmitting(false);
+          return;
+        }
+        mimeType = selectedFile.type;
+        fileSize = selectedFile.size;
+      } else {
+        setSubmitError('Select a file or choose the Link type and enter a URL.');
+        setSubmitting(false);
+        return;
+      }
+
+      const result = await addResource({
+        childId: child.id,
+        title: form.title.trim(),
+        type: form.type,
+        description: form.description.trim(),
+        uploadedById: profile.id,
+        uploadedDate: new Date().toISOString().slice(0, 10),
+        filePath,
+        externalUrl: form.type === 'Link' ? externalUrl.trim() : undefined,
+        mimeType,
+        fileSize,
+      });
+
+      if (result.error) {
+        if (filePath) await supabase.storage.from('child-media').remove([filePath]);
+        setSubmitError(result.error);
+        setSubmitting(false);
+        return;
+      }
+
+      setForm({ title: '', type: 'Worksheet', description: '' });
+      setSelectedFile(null);
+      setExternalUrl('');
+      setShowForm(false);
+    } catch (error) {
+      console.error(error);
+      setSubmitError('Could not add the resource. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -123,6 +213,28 @@ export function ResourcesTab({ child }: { child: Child }) {
                   </p>
                 </div>
               </div>
+              {(r.externalUrl || r.filePath) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (r.externalUrl) {
+                      window.open(r.externalUrl, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+                    if (r.filePath) {
+                      const { data, error } = await supabase.storage
+                        .from('child-media')
+                        .createSignedUrl(r.filePath, 3600);
+                      if (!error && data?.signedUrl) {
+                        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                      }
+                    }
+                  }}
+                  className="mt-3 text-xs font-semibold text-teal-600 hover:text-teal-700"
+                >
+                  Open / Download
+                </button>
+              )}
             </div>
           );
         })}
@@ -177,12 +289,40 @@ export function ResourcesTab({ child }: { child: Child }) {
               placeholder="Briefly describe what this resource is and how to use it."
             />
           </div>
+          {(form.type === 'Document' || form.type === 'Photo') && (
+            <div>
+              <label className="block text-sm font-medium text-sand-700 mb-1.5">File Upload</label>
+              <input
+                type="file"
+                accept={form.type === 'Photo' ? '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp' : '.pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain'}
+                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                className="w-full text-sm file:mr-4 file:py-2 file:px-3 file:rounded-xl file:border file:border-sand-300 file:bg-sand-50 file:text-sand-900 hover:file:bg-sand-100 transition-all"
+              />
+              {selectedFile && (
+                <p className="mt-2 text-xs text-sand-500">Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)</p>
+              )}
+            </div>
+          )}
+          {form.type === 'Link' && (
+            <div>
+              <label className="block text-sm font-medium text-sand-700 mb-1.5">External URL</label>
+              <input
+                type="url"
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+                className={inputClass}
+                placeholder="https://example.com/resource"
+                required
+              />
+            </div>
+          )}
+          {submitError && <p className="text-red-500 text-sm">{submitError}</p>}
           <button
             type="submit"
-            disabled={!form.title.trim()}
+            disabled={!form.title.trim() || submitting}
             className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
           >
-            <Plus className="w-4 h-4" /> Share Resource
+            {submitting ? 'Sharing Resource...' : 'Share Resource'}
           </button>
         </form>
       </Modal>

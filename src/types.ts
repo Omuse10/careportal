@@ -37,6 +37,7 @@ export interface Child {
   difficulties: string[];
   developmentalGoals: string[];
   snaidaFocusAreas: string[];
+  profilePhotoPath?: string;
   avatarColor: string;
   avatarEmoji: string;
   careTeamIds: string[];
@@ -57,10 +58,14 @@ export interface Resource {
   id: string;
   childId: string;
   title: string;
-  type: 'Worksheet' | 'Therapy Exercise' | 'Educational' | 'Video' | 'Document';
+  type: 'Worksheet' | 'Therapy Exercise' | 'Educational' | 'Video' | 'Document' | 'Photo' | 'Link';
   description: string;
   uploadedById: string;
   uploadedDate: string;
+  filePath?: string;
+  externalUrl?: string;
+  mimeType?: string;
+  fileSize?: number;
 }
 
 export interface ChatMessage {
@@ -84,7 +89,7 @@ export interface SupportRequest {
   id: string;
   childId: string;
   requestedById: string;
-  specialistType: ProfessionalRole;
+  specialistType: string;
   areaOfExpertise?: string;
   targetProfessionalId?: string;
   isGeneralRequest: boolean;

@@ -46,9 +46,66 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
     );
   }
 
+  const isSnaida = profile?.isAdmin ?? false;
+  const isViewOnly = !!profile && !profile.isAdmin && !child.careTeamIds.includes(profile.id);
+
+  if (isViewOnly) {
+    const diagnostics = [
+      ...child.confirmedDiagnoses,
+      ...child.suspectedConcerns,
+    ].filter((value, index, values) => values.indexOf(value) === index);
+
+    return (
+      <div className="space-y-5 animate-fade-in">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1.5 text-sm text-sand-500 hover:text-teal-600 font-medium transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back
+        </button>
+
+        <div className="bg-white rounded-2xl shadow-card border border-sand-200/50 p-5 lg:p-6 space-y-5">
+          <h1 className="font-display font-bold text-2xl text-sand-900">{child.firstName}</h1>
+
+          <section>
+            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Diagnostic Information</h2>
+            {diagnostics.length > 0 ? (
+              <ul className="space-y-1">
+                {diagnostics.map((diagnostic) => (
+                  <li key={diagnostic} className="text-sm text-sand-700">• {diagnostic}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-sand-400">No diagnostic information recorded.</p>
+            )}
+          </section>
+
+          <section>
+            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Goals</h2>
+            {child.developmentalGoals.length > 0 ? (
+              <ul className="space-y-1">
+                {child.developmentalGoals.map((goal) => (
+                  <li key={goal} className="text-sm text-sand-700">• {goal}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-sand-400">No goals recorded.</p>
+            )}
+          </section>
+
+          <section>
+            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Bio</h2>
+            <p className="text-sm text-sand-700 leading-relaxed">
+              {child.background || 'No bio recorded.'}
+            </p>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   const team = child.careTeamIds.map((id) => getProfessional(id)).filter(Boolean);
   const appointments = getAppointmentsForChild(child.id);
-  const isSnaida = profile?.isAdmin ?? false;
 
   const handleAptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -372,18 +429,14 @@ function EditChildForm({
           <input type="text" value={form.difficulties} onChange={(e) => setForm({ ...form, difficulties: e.target.value })} className={inputClass} />
         </div>
         <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Developmental goals</label>
+          <label className="block text-sm font-medium text-sand-700 mb-1.5">Goals</label>
           <input type="text" value={form.developmentalGoals} onChange={(e) => setForm({ ...form, developmentalGoals: e.target.value })} className={inputClass} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-sand-700 mb-1.5">Daily routine</label>
-          <input type="text" value={form.dailyRoutine} onChange={(e) => setForm({ ...form, dailyRoutine: e.target.value })} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Coordinator focus areas</label>
-          <input type="text" value={form.snaidaFocusAreas} onChange={(e) => setForm({ ...form, snaidaFocusAreas: e.target.value })} className={inputClass} />
+          <textarea value={form.dailyRoutine} onChange={(e) => setForm({ ...form, dailyRoutine: e.target.value })} className={`${inputClass} resize-none`} rows={2} />
         </div>
       </div>
       <div>

@@ -7,8 +7,6 @@ import {
   Calendar,
   Target,
   AlertCircle,
-  ListChecks,
-  BookOpen,
   Image as ImageIcon,
   Camera,
   Upload,
@@ -85,7 +83,7 @@ export function OverviewTab({ child, onTabChange }: OverviewTabProps) {
       </div>
 
       {/* Background */}
-      <SectionCard icon={BookOpen} title="Background & Characteristics">
+      <SectionCard icon={ImageIcon} title="Background & Characteristics">
         {child.background ? (
           <p className="text-sm text-sand-700 leading-relaxed">{child.background}</p>
         ) : (
@@ -114,12 +112,8 @@ export function OverviewTab({ child, onTabChange }: OverviewTabProps) {
 
       {/* Goals */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SectionCard icon={Target} title="Developmental Goals" color="teal">
+        <SectionCard icon={Target} title="Goals" color="teal">
           <EmptyList items={child.developmentalGoals} icon={Target} color="text-teal-500" />
-        </SectionCard>
-
-        <SectionCard icon={ListChecks} title="Coordinator Focus Areas" color="violet">
-          <EmptyList items={child.snaidaFocusAreas} icon={ListChecks} color="text-violet-400" />
         </SectionCard>
       </div>
 
@@ -140,6 +134,7 @@ function MediaGallery({ child }: { child: Child }) {
   const [title, setTitle] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<MediaItem | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<MediaItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -147,6 +142,19 @@ function MediaGallery({ child }: { child: Child }) {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      setUploadError('Please select a JPG, JPEG, PNG or WEBP photo.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('Photo must be 10 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
     setSelectedFile(file);
     setUploadError(null);
     if (!title && file.name) {
@@ -168,6 +176,7 @@ function MediaGallery({ child }: { child: Child }) {
     setSelectedFile(null);
     setTitle('');
     setShowUpload(false);
+    setUploadSuccess('Upload successful!');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -176,6 +185,7 @@ function MediaGallery({ child }: { child: Child }) {
     setSelectedFile(null);
     setTitle('');
     setUploadError(null);
+    setUploadSuccess(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -268,7 +278,7 @@ function MediaGallery({ child }: { child: Child }) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*"
+        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
         onChange={handleFileSelect}
         className="hidden"
       />
@@ -324,6 +334,11 @@ function MediaGallery({ child }: { child: Child }) {
           {uploadError && (
             <div className="px-3 py-2.5 bg-rose-50 border border-rose-200 rounded-lg text-sm text-rose-600">
               {uploadError}
+            </div>
+          )}
+          {uploadSuccess && (
+            <div className="px-3 py-2.5 bg-teal-50 border border-teal-200 rounded-lg text-sm text-teal-600">
+              {uploadSuccess}
             </div>
           )}
 
