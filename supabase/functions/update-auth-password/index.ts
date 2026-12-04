@@ -73,7 +73,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: `Could not update password: ${updateError.message}` });
     }
 
-    return json({ success: true });
+    // Changing the password signs out every session, including the caller's,
+    // so return the email the client needs to sign back in.
+    return json({ success: true, email: userData.user.email });
   } catch (err) {
     console.error("update-auth-password error:", err);
     return json({ error: "Something went wrong. Please try again." });

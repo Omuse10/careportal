@@ -210,6 +210,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!fnData?.success) {
       return { error: 'Could not update the password. Please try again.' };
     }
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: fnData.email,
+      password: newPassword,
+    });
+    if (signInError) {
+      return { error: 'Password updated, but you were signed out. Please sign in with your new password.' };
+    }
     return { error: null };
   }, []);
 
