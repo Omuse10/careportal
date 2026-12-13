@@ -889,18 +889,58 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .from('children')
         .delete()
         .eq('id', childId);
-      if (error) console.error('deleteChild:', error);
+      if (error) {
+        console.error('deleteChild:', error);
+        return;
+      }
+      setChildrenList((prev) => prev.filter((c) => c.id !== childId));
     },
     []
   );
 
   const updateChild = useCallback(
     async (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => {
-      const { error } = await supabase
+      const columnMap: Record<string, string> = {
+        firstName: 'first_name',
+        age: 'age',
+        primaryNeeds: 'primary_needs',
+        background: 'background',
+        confirmedDiagnoses: 'confirmed_diagnoses',
+        suspectedConcerns: 'suspected_concerns',
+        strengths: 'strengths',
+        enjoys: 'enjoys',
+        dailyRoutine: 'daily_routine',
+        difficulties: 'difficulties',
+        developmentalGoals: 'developmental_goals',
+        snaidaFocusAreas: 'snaida_focus_areas',
+        profilePhotoPath: 'profile_photo_path',
+        avatarColor: 'avatar_color',
+        avatarEmoji: 'avatar_emoji',
+      };
+      const dbUpdates: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(updates)) {
+        const column = columnMap[key];
+        if (column) dbUpdates[column] = value;
+      }
+      if (Object.keys(dbUpdates).length === 0) return;
+      const { data, error } = await supabase
         .from('children')
-        .update(updates)
-        .eq('id', childId);
-      if (error) console.error('updateChild:', error);
+        .update(dbUpdates)
+        .eq('id', childId)
+        .select('*')
+        .single();
+      if (error) {
+        console.error('updateChild:', error);
+        return;
+      }
+      const row = data as ChildRow;
+      setChildrenList((prev) =>
+        prev.map((c) =>
+          c.id === childId
+            ? mapChild(row, c.careTeamIds)
+            : c
+        )
+      );
     },
     []
   );
