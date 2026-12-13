@@ -3,7 +3,7 @@
 ## Product intent & audience
 
 - Vite + React app with a Supabase backend (migrations, edge functions, auth) — care-portal style product with a Professionals entity (admin/status columns protected by trigger, migration `20261204080000_protect_professional_privileged_columns.sql`).
-- Roles: admins (e.g. Snaida) can add children, deactivate/delete professionals, and approve/deny care-team join requests; regular professionals have no admin privileges.
+- Roles: admins (e.g. Snaida) can add children, deactivate/delete professionals, and approve/deny care-team join requests; regular professionals have no admin privileges. "Add child" save depends on verifying the current user's admin flag.
 - Auth self-service edge functions: `update-auth-email`, `update-auth-password`, `remove-auth-user` (update-auth-password verified end-to-end).
 - Real active users: demo/seed accounts are in use, plus a normal sign-up (`gomuse65@gmail.com`).
 
@@ -18,21 +18,23 @@
 
 ## Decisions, constraints & rationale
 
-- Password reset uses Supabase's built-in recovery email flow rather than an edge function; reset via email link, then user sets a new password in-app.
-- Supabase recovery events are tracked in the auth store so the reset screen shows instead of the dashboard when the email link signs the user in with a recovery session.
+- Password reset uses Supabase's built-in recovery email flow rather than an edge function. Supabase recovery events are tracked in the auth store so the reset screen shows instead of the dashboard.
 - User requires repo edge function code to be deployed exactly as-is; even comment-only changes should be reverted after deploying.
 - Deploy tooling quirk: new functions need an entry in the project's Supabase function list (config) before they will deploy; deploy state is tracked in a state file (hashes, project ID) and change detection can skip functions it believes are unchanged.
 - Documented force-redeploy workaround (per Help Center): temporarily add a marker comment to function files, deploy, then restore original contents. Risky — an accidental edit got deployed previously.
-- **Resolved incident:** `update-auth-password` verified end-to-end (2026-12 session): rejects wrong current password, <6-char passwords, unchanged password; valid change succeeds; old password stops working. Password change intentionally signs out all sessions for that user (expected behavior).
-- Demo credentials for Snaida's account are `careportal2026`; when testing required resetting it in the DB (it had been changed externally), then restored afterward.
-- **Admin-flag recurrence risk:** Snaida's admin status is granted as a one-time setup step, not in the seed script. When demo accounts were re-created (after the earlier seeding problem), fresh profiles came out without admin and Snaida lost admin access. Restored manually; a fix to the setup script (auto-grant admin) was offered but not yet requested.
+- `update-auth-password` verified end-to-end (2026-12 session): rejects wrong current password, short/unchanged passwords; valid change succeeds and intentionally signs out all sessions for that user.
+- **DB wipe incident (resolved):** the entire database was wiped (all tables empty, including auth users), which silently blocked "Add New Child" — no profiles meant the admin check failed. Restored everything manually via SQL: recreated auth users directly in the DB (not via the normal signup flow), professional profiles with correct admin flag, identities, care-team assignments, children, notes, resources, messages, appointments. Demo account passwords were reset to a known demo value during restore (value stored out-of-band, not in memory).
+- Lesson from restore: in `auth.identities`, `provider_id` must be the user's unique ID at the provider (not a label like the provider name); partial inserts can confuse duplicate-error diagnostics — verify actual table state before retrying.
+- **Admin-flag recurrence risk:** Snaida's admin status is granted as a one-time setup step, not in the seed script. Re-created demo accounts come out without admin. Restored manually; a fix to the setup script (auto-grant admin) was offered but not yet requested.
+- Sandbox cannot reach Supabase over the network, so edge functions can't be invoked directly from the environment — DB-level SQL is the fallback.
 - Per-session tool usage limits can block redeployment mid-task; limits reset on new session, not new message.
+- Direct DB password-hash resets work for restoring demo credentials but bypass audit expectations — prefer edge-function/email flows when possible.
 
 ## Open questions & assumptions
 
 - Supabase's built-in mailer is rate-limited (a few emails/hour) — fine for testing, but production likely needs custom SMTP or a service like Resend; user hasn't requested it yet.
 - Supabase Auth redirect URLs may not include the published site's address, which would break the email reset link in production. Waiting on the user for the live site URL or a deploy to verify.
-- Snaida's password was changed by someone outside a prior session (possibly the user or the account holder); the unexpected sign-up may also warrant a check if unintended.
-- Direct DB password-hash resets are viable for restoring demo credentials but bypass audit expectations — prefer edge-function/email flows when possible.
+- Cause of the DB wipe is unknown; Snaida's password was also previously changed externally. Watch for odd sign-in behavior since accounts were created directly in the DB rather than via the normal flow.
 - `update-auth-email` and `remove-auth-user` remain unverified end-to-end; same session-signout behavior presumably applies.
 - Pending offer: make the setup script auto-grant Snaida admin so re-created demo accounts don't lose privileges.
+- Any real accounts or child records created between the wipe and restore are unrecoverable.
