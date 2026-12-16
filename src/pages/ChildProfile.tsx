@@ -5,6 +5,7 @@ import { useAuth } from '@/store/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { Modal } from '@/components/Modal';
+import { SuggestField } from '@/components/SuggestField';
 import { OverviewTab } from './child-tabs/OverviewTab';
 import { NotesTab } from './child-tabs/NotesTab';
 import { ResourcesTab } from './child-tabs/ResourcesTab';
@@ -28,11 +29,11 @@ interface ChildProfileProps {
 }
 
 export function ChildProfile({ childId, onBack }: ChildProfileProps) {
-  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild } = useData();
+  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild, children } = useData();
   const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [showAptModal, setShowAptModal] = useState(false);
-  const [aptForm, setAptForm] = useState({ proposedDate: '', proposedTime: '10:00', purpose: '' });
+  const [aptForm, setAptForm] = useState({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
   const [showEditModal, setShowEditModal] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -116,8 +117,10 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
       proposedDate: aptForm.proposedDate,
       proposedTime: aptForm.proposedTime,
       purpose: aptForm.purpose.trim(),
+      videoLink: aptForm.videoLink.trim() || null,
+      ...(isSnaida ? { status: 'Confirmed' as const } : {}),
     });
-    setAptForm({ proposedDate: '', proposedTime: '10:00', purpose: '' });
+    setAptForm({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
     setShowAptModal(false);
   };
 
@@ -165,14 +168,12 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
                 <Pencil className="w-4 h-4" /> Edit Profile
               </button>
             )}
-            {!isSnaida && (
-              <button
-                onClick={() => setShowAptModal(true)}
-                className="flex items-center gap-2 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium rounded-xl transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Request Appointment with Snaida
-              </button>
-            )}
+            <button
+              onClick={() => setShowAptModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium rounded-xl transition-colors"
+            >
+              <Plus className="w-4 h-4" /> {isSnaida ? 'Schedule Video Call' : 'Request Appointment with Snaida'}
+            </button>
           </div>
         </div>
       </div>
@@ -252,9 +253,8 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
       )}
 
       {/* Appointment modal */}
-      {!isSnaida && (
-        <Modal open={showAptModal} onClose={() => setShowAptModal(false)} title={`Request Appointment — ${child.firstName}`}>
-          <form onSubmit={handleAptSubmit} className="space-y-4">
+      <Modal open={showAptModal} onClose={() => setShowAptModal(false)} title={isSnaida ? `Schedule Video Call — ${child.firstName}` : `Request Appointment — ${child.firstName}`}>
+        <form onSubmit={handleAptSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-sand-700 mb-1.5">Date</label>
@@ -287,36 +287,50 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
               required
             />
           </div>
+          <div>
+            <label className="block text-sm font-medium text-sand-700 mb-1.5">Video call link (optional)</label>
+            <input
+              type="url"
+              value={aptForm.videoLink}
+              onChange={(e) => setAptForm({ ...aptForm, videoLink: e.target.value })}
+              className={inputClass}
+              placeholder="https://zoom.us/j/..."
+            />
+          </div>
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
             <p className="text-xs text-amber-700">
-              The appointment will be sent as Pending. The coordinator can confirm it from the Appointments page.
+              {isSnaida
+                ? 'The video call will be created as Confirmed and visible to the care team.'
+                : 'The appointment will be sent as Pending. The coordinator can confirm it from the Appointments page.'}
             </p>
           </div>
-          <a
-            href="https://calendly.com/gomuse65/30min"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 text-sm font-semibold transition-colors"
-          >
-            <Video className="w-4 h-4" />
-            Or book directly on the coordinator's calendar
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          {!isSnaida && (
+            <a
+              href="https://calendly.com/gomuse65/30min"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 text-sm font-semibold transition-colors"
+            >
+              <Video className="w-4 h-4" />
+              Or book directly on the coordinator's calendar
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
           <button
             type="submit"
             className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3 rounded-xl transition-colors"
           >
-            Request Appointment
+            {isSnaida ? 'Schedule Video Call' : 'Request Appointment'}
           </button>
           </form>
         </Modal>
-      )}
 
       {/* Edit profile modal (admin only) */}
       {isSnaida && (
         <Modal open={showEditModal} onClose={() => setShowEditModal(false)} title={`Edit Profile — ${child.firstName}`} maxWidth="max-w-xl">
           <EditChildForm
             child={child}
+            allChildren={children}
             submitting={savingEdit}
             onSubmit={async (updates) => {
               setSavingEdit(true);
@@ -338,19 +352,31 @@ const colorOptions = ['bg-teal-400', 'bg-amber-400', 'bg-sky-400', 'bg-rose-400'
 
 function EditChildForm({
   child,
+  allChildren,
   onSubmit,
   submitting,
 }: {
   child: Child;
+  allChildren: Child[];
   onSubmit: (updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => Promise<void>;
   submitting: boolean;
 }) {
   const toStr = (arr: string[]) => arr.join(', ');
+  const suggestionsFor = (pick: (c: Child) => string[]) =>
+    Array.from(new Set(allChildren.flatMap((c) => pick(c))));
+  const diagSug = suggestionsFor((c) => [...c.confirmedDiagnoses, ...c.suspectedConcerns]);
+  const strengthsSug = suggestionsFor((c) => c.strengths);
+  const enjoysSug = suggestionsFor((c) => c.enjoys);
+  const routineSug = suggestionsFor((c) => c.dailyRoutine);
+  const difficultiesSug = suggestionsFor((c) => c.difficulties);
+  const goalsSug = suggestionsFor((c) => c.developmentalGoals);
+  const focusSug = suggestionsFor((c) => c.snaidaFocusAreas);
   const [form, setForm] = useState({
     firstName: child.firstName,
     age: String(child.age),
     primaryNeeds: child.primaryNeeds,
     background: child.background,
+    currentTreatment: child.currentTreatment ?? '',
     confirmedDiagnoses: toStr(child.confirmedDiagnoses),
     suspectedConcerns: toStr(child.suspectedConcerns),
     strengths: toStr(child.strengths),
@@ -371,6 +397,7 @@ function EditChildForm({
       age: parseInt(form.age, 10),
       primaryNeeds: form.primaryNeeds.trim(),
       background: form.background.trim(),
+      currentTreatment: form.currentTreatment.trim(),
       confirmedDiagnoses: toArr(form.confirmedDiagnoses),
       suspectedConcerns: toArr(form.suspectedConcerns),
       strengths: toArr(form.strengths),
@@ -403,41 +430,25 @@ function EditChildForm({
         <label className="block text-sm font-medium text-sand-700 mb-1.5">Background</label>
         <textarea value={form.background} onChange={(e) => setForm({ ...form, background: e.target.value })} className={`${inputClass} resize-none`} rows={2} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Confirmed diagnoses</label>
-          <input type="text" value={form.confirmedDiagnoses} onChange={(e) => setForm({ ...form, confirmedDiagnoses: e.target.value })} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Suspected concerns</label>
-          <input type="text" value={form.suspectedConcerns} onChange={(e) => setForm({ ...form, suspectedConcerns: e.target.value })} className={inputClass} />
-        </div>
+      <div>
+        <label className="block text-sm font-medium text-sand-700 mb-1.5">Current treatment</label>
+        <textarea value={form.currentTreatment} onChange={(e) => setForm({ ...form, currentTreatment: e.target.value })} className={`${inputClass} resize-none`} rows={2} placeholder="Current therapies, interventions, medications..." />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Strengths</label>
-          <input type="text" value={form.strengths} onChange={(e) => setForm({ ...form, strengths: e.target.value })} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Enjoys</label>
-          <input type="text" value={form.enjoys} onChange={(e) => setForm({ ...form, enjoys: e.target.value })} className={inputClass} />
-        </div>
+        <SuggestField label="Confirmed diagnoses" value={form.confirmedDiagnoses} onChange={(v) => setForm({ ...form, confirmedDiagnoses: v })} suggestions={diagSug} inputClass={inputClass} />
+        <SuggestField label="Suspected concerns" value={form.suspectedConcerns} onChange={(v) => setForm({ ...form, suspectedConcerns: v })} suggestions={diagSug} inputClass={inputClass} />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Difficulties</label>
-          <input type="text" value={form.difficulties} onChange={(e) => setForm({ ...form, difficulties: e.target.value })} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Goals</label>
-          <input type="text" value={form.developmentalGoals} onChange={(e) => setForm({ ...form, developmentalGoals: e.target.value })} className={inputClass} />
-        </div>
+        <SuggestField label="Strengths" value={form.strengths} onChange={(v) => setForm({ ...form, strengths: v })} suggestions={strengthsSug} inputClass={inputClass} />
+        <SuggestField label="Enjoys" value={form.enjoys} onChange={(v) => setForm({ ...form, enjoys: v })} suggestions={enjoysSug} inputClass={inputClass} />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Daily routine</label>
-          <textarea value={form.dailyRoutine} onChange={(e) => setForm({ ...form, dailyRoutine: e.target.value })} className={`${inputClass} resize-none`} rows={2} />
-        </div>
+        <SuggestField label="Difficulties" value={form.difficulties} onChange={(v) => setForm({ ...form, difficulties: v })} suggestions={difficultiesSug} inputClass={inputClass} />
+        <SuggestField label="Goals" value={form.developmentalGoals} onChange={(v) => setForm({ ...form, developmentalGoals: v })} suggestions={goalsSug} inputClass={inputClass} />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <SuggestField label="Daily routine" value={form.dailyRoutine} onChange={(v) => setForm({ ...form, dailyRoutine: v })} suggestions={routineSug} inputClass={inputClass} textarea rows={2} />
+        <SuggestField label="Snaida focus areas" value={form.snaidaFocusAreas} onChange={(v) => setForm({ ...form, snaidaFocusAreas: v })} suggestions={focusSug} inputClass={inputClass} />
       </div>
       <div>
         <label className="block text-sm font-medium text-sand-700 mb-1.5">Avatar color</label>

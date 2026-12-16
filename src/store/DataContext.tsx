@@ -47,6 +47,7 @@ interface ChildRow {
   age: number;
   primary_needs: string;
   background: string;
+  current_treatment: string;
   confirmed_diagnoses: string[];
   suspected_concerns: string[];
   strengths: string[];
@@ -128,6 +129,7 @@ interface AppointmentRow {
   proposed_time: string;
   purpose: string;
   status: Appointment['status'];
+  video_link: string | null;
 }
 
 interface JoinRequestRow {
@@ -226,6 +228,7 @@ function mapChild(r: ChildRow, teamIds: string[]): Child {
     age: r.age,
     primaryNeeds: r.primary_needs,
     background: r.background,
+    currentTreatment: r.current_treatment ?? '',
     confirmedDiagnoses: r.confirmed_diagnoses ?? [],
     suspectedConcerns: r.suspected_concerns ?? [],
     strengths: r.strengths ?? [],
@@ -314,6 +317,7 @@ function mapAppointment(r: AppointmentRow): Appointment {
     proposedDate: r.proposed_date,
     proposedTime: r.proposed_time,
     purpose: r.purpose,
+    videoLink: r.video_link ?? null,
     status: r.status,
   };
 }
@@ -336,8 +340,9 @@ interface DataContextValue {
   addPrivateMessage: (msg: Omit<PrivateMessage, 'id' | 'timestamp'>) => Promise<void>;
   addSupportRequest: (req: Omit<SupportRequest, 'id' | 'status' | 'date'>) => Promise<void>;
   updateSupportRequestStatus: (id: string, status: SupportRequest['status']) => Promise<void>;
-  addAppointment: (apt: Omit<Appointment, 'id' | 'status'>) => Promise<void>;
+  addAppointment: (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => Promise<void>;
   updateAppointmentStatus: (id: string, status: Appointment['status']) => Promise<void>;
+  setAppointmentVideoLink: (id: string, videoLink: string | null) => Promise<void>;
   addChild: (child: Omit<Child, 'id' | 'careTeamIds'>) => Promise<string | null>;
   deleteChild: (childId: string) => Promise<void>;
   updateChild: (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => Promise<void>;
@@ -796,7 +801,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const addAppointment = useCallback(
-    async (apt: Omit<Appointment, 'id' | 'status'>) => {
+    async (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => {
       const { data, error } = await supabase
         .from('appointments')
         .insert({
@@ -805,6 +810,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           proposed_date: apt.proposedDate,
           proposed_time: apt.proposedTime,
           purpose: apt.purpose,
+          video_link: apt.videoLink ?? null,
+          ...(apt.status ? { status: apt.status } : {}),
         })
         .select('*')
         .single();
@@ -825,6 +832,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .update({ status })
         .eq('id', id);
       if (error) console.error('updateAppointmentStatus:', error);
+      else setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
+    },
+    []
+  );
+
+  const setAppointmentVideoLink = useCallback(
+    async (id: string, videoLink: string | null) => {
+      const { error } = await supabase
+        .from('appointments')
+        .update({ video_link: videoLink })
+        .eq('id', id);
+      if (error) console.error('setAppointmentVideoLink:', error);
+      else setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, videoLink } : a)));
     },
     []
   );
@@ -838,6 +858,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           age: child.age,
           primary_needs: child.primaryNeeds,
           background: child.background,
+          current_treatment: child.currentTreatment ?? '',
           confirmed_diagnoses: child.confirmedDiagnoses,
           suspected_concerns: child.suspectedConcerns,
           strengths: child.strengths,
@@ -864,6 +885,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           age: child.age,
           primary_needs: child.primaryNeeds,
           background: child.background,
+          current_treatment: child.currentTreatment ?? '',
           confirmed_diagnoses: child.confirmedDiagnoses,
           suspected_concerns: child.suspectedConcerns,
           strengths: child.strengths,
@@ -913,6 +935,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         difficulties: 'difficulties',
         developmentalGoals: 'developmental_goals',
         snaidaFocusAreas: 'snaida_focus_areas',
+        currentTreatment: 'current_treatment',
         profilePhotoPath: 'profile_photo_path',
         avatarColor: 'avatar_color',
         avatarEmoji: 'avatar_emoji',
@@ -947,11 +970,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const setProfessionalActive = useCallback(
     async (professionalId: string, isActive: boolean) => {
-      const { error } = await supabase
-        .from('professionals')
-        .update({ is_active: isActive })
-        .eq('id', professionalId);
+      const { error } = await supabase.rpc('set_professional_active', {
+        p_professional_id: professionalId,
+        p_is_active: isActive,
+      });
       if (error) console.error('setProfessionalActive:', error);
+      else {
+        setProfessionals((prev) =>
+          prev.map((p) =>
+            p.id === professionalId
+              ? { ...p, isActive }
+              : p
+          )
+        );
+      }
     },
     []
   );
@@ -1124,15 +1156,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
   ): Promise<{ error?: string }> => {
     if (!profile) return { error: 'You must be signed in to upload media.' };
 
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
+    const isImage = file.type.startsWith('image/');
+    const isVideo = file.type.startsWith('video/');
+    const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (isImage && !allowedImageTypes.includes(file.type)) {
       return { error: 'Only JPG, JPEG, PNG and WEBP photos are supported.' };
     }
-    if (file.size > 10 * 1024 * 1024) {
+    if (!isImage && !isVideo) {
+      return { error: 'Only photos and videos are supported.' };
+    }
+    if (isImage && file.size > 10 * 1024 * 1024) {
       return { error: 'Photo must be 10 MB or smaller.' };
     }
+    if (isVideo && file.size > 200 * 1024 * 1024) {
+      return { error: 'Video must be 200 MB or smaller.' };
+    }
 
-    const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+    const extension = file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg');
     const filePath = `${childId}/${crypto.randomUUID()}.${extension}`;
 
     const { error: storageError } = await supabase.storage
@@ -1149,7 +1189,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         child_id: childId,
         uploaded_by: profile.id,
         file_path: filePath,
-        file_type: 'image',
+        file_type: isVideo ? 'video' : 'image',
         title: title.trim(),
       })
       .select('*')
@@ -1210,6 +1250,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         updateSupportRequestStatus,
         addAppointment,
         updateAppointmentStatus,
+        setAppointmentVideoLink,
         addChild,
         deleteChild,
         updateChild,

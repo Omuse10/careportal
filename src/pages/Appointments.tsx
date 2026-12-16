@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Calendar, Clock, CheckCircle2, User, ArrowRight, ExternalLink, Video, CalendarClock, CalendarCheck } from 'lucide-react';
+import { Calendar, Clock, CheckCircle2, User, ArrowRight, ExternalLink, Video, CalendarClock, CalendarCheck, Link2 } from 'lucide-react';
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
 import { Badge } from '@/components/Badge';
+import { Modal } from '@/components/Modal';
 import type { Appointment } from '@/types';
 
 interface AppointmentsProps {
@@ -12,9 +13,11 @@ interface AppointmentsProps {
 type FilterKey = 'all' | 'upcoming' | 'pending' | 'confirmed' | 'completed' | 'past';
 
 export function Appointments({ onOpenChild }: AppointmentsProps) {
-  const { getAllAppointments, getChild, getProfessional, updateAppointmentStatus } = useData();
+  const { getAllAppointments, getChild, getProfessional, updateAppointmentStatus, addAppointment, setAppointmentVideoLink } = useData();
   const { profile } = useAuth();
   const [filter, setFilter] = useState<FilterKey>('all');
+  const [linkTarget, setLinkTarget] = useState<Appointment | null>(null);
+  const [linkInput, setLinkInput] = useState('');
 
   const all = getAllAppointments();
   const isSnaida = profile?.isAdmin ?? false;
@@ -157,15 +160,37 @@ export function Appointments({ onOpenChild }: AppointmentsProps) {
                     )}
                   </div>
                   <p className="text-sm text-sand-600 mb-2">{apt.purpose}</p>
-                  <Badge color={sc.color}>
-                    <StatusIcon className="w-3 h-3" />
-                    {sc.label}
-                  </Badge>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge color={sc.color}>
+                      <StatusIcon className="w-3 h-3" />
+                      {sc.label}
+                    </Badge>
+                    {apt.videoLink && (
+                      <a
+                        href={apt.videoLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-medium rounded-full border border-sky-200 transition-colors"
+                      >
+                        <Video className="w-3 h-3" /> Join video call
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 {/* Actions */}
-                {(canConfirm || canComplete) && (
+                {(canConfirm || canComplete || (isSnaida && !isPast)) && (
                   <div className="flex gap-2 flex-shrink-0">
+                    {isSnaida && !isPast && (
+                      <button
+                        onClick={() => { setLinkTarget(apt); setLinkInput(apt.videoLink ?? ''); }}
+                        className="px-4 py-2 bg-white border border-sand-300 hover:bg-sand-50 text-sand-700 text-sm font-medium rounded-xl transition-colors flex items-center gap-1.5"
+                        title={apt.videoLink ? 'Edit video-call link' : 'Add video-call link'}
+                      >
+                        <Link2 className="w-4 h-4" /> {apt.videoLink ? 'Edit Link' : 'Add Link'}
+                      </button>
+                    )}
                     {canConfirm && (
                       <button
                         onClick={() => updateAppointmentStatus(apt.id, 'Confirmed')}
@@ -196,12 +221,49 @@ export function Appointments({ onOpenChild }: AppointmentsProps) {
             </p>
             <p className="text-xs text-sand-400 mt-1">
               {isSnaida
-                ? 'Appointment requests from the care team will appear here.'
+                ? 'Appointment requests from the care team will appear here. You can also schedule video calls from a child\'s profile.'
                 : 'Request an appointment from a child\'s profile page.'}
             </p>
           </div>
         )}
       </div>
+
+      {/* Video-call link modal (admin) */}
+      <Modal open={!!linkTarget} onClose={() => setLinkTarget(null)} title="Video Call Link" maxWidth="max-w-md">
+        {linkTarget && (
+          <div className="space-y-4">
+            <div className="p-3 bg-sand-50 rounded-xl border border-sand-100">
+              <p className="text-sm font-medium text-sand-900">{getChild(linkTarget.childId)?.firstName ?? 'Child'} — {linkTarget.proposedDate} at {linkTarget.proposedTime}</p>
+              <p className="text-xs text-sand-500 mt-0.5">Paste a meeting link (e.g. Zoom, Google Meet, WhatsApp) or a resource the team should use for this call.</p>
+            </div>
+            <input
+              type="url"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-sand-300 bg-sand-50 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400 transition-all placeholder:text-sand-400"
+              placeholder="https://zoom.us/j/..."
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => setLinkTarget(null)}
+                className="flex-1 px-4 py-2.5 border border-sand-300 text-sand-700 text-sm font-semibold rounded-xl hover:bg-sand-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  await setAppointmentVideoLink(linkTarget.id, linkInput.trim() || null);
+                  setLinkTarget(null);
+                }}
+                className="flex-1 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+              >
+                Save Link
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

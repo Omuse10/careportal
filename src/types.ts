@@ -37,6 +37,7 @@ export interface Child {
   difficulties: string[];
   developmentalGoals: string[];
   snaidaFocusAreas: string[];
+  currentTreatment: string;
   profilePhotoPath?: string;
   avatarColor: string;
   avatarEmoji: string;
@@ -105,6 +106,7 @@ export interface Appointment {
   proposedDate: string;
   proposedTime: string;
   purpose: string;
+  videoLink?: string | null;
   status: 'Pending' | 'Confirmed' | 'Completed';
 }
 

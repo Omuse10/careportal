@@ -15,6 +15,7 @@ import {
   X,
   Loader2,
   Film,
+  HeartPulse,
 } from 'lucide-react';
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
@@ -91,6 +92,15 @@ export function OverviewTab({ child, onTabChange }: OverviewTabProps) {
         )}
       </SectionCard>
 
+      {/* Current treatment */}
+      <SectionCard icon={HeartPulse} title="Current Treatment" color="violet">
+        {child.currentTreatment ? (
+          <p className="text-sm text-sand-700 leading-relaxed">{child.currentTreatment}</p>
+        ) : (
+          <p className="text-sm text-sand-400">No current treatment recorded yet. Use "Edit Profile" to add therapies, interventions, and medications.</p>
+        )}
+      </SectionCard>
+
       {/* Development & daily life */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <SectionCard icon={Sparkles} title="Strengths" color="emerald">
@@ -143,14 +153,25 @@ function MediaGallery({ child }: { child: Child }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
+    const isImage = file.type.startsWith('image/');
+    const isVideo = file.type.startsWith('video/');
+    if (!isImage && !isVideo) {
+      setUploadError('Please select a photo (JPG, PNG, WEBP) or video file.');
+      e.target.value = '';
+      return;
+    }
+    if (isImage && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setUploadError('Please select a JPG, JPEG, PNG or WEBP photo.');
       e.target.value = '';
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
+    if (isImage && file.size > 10 * 1024 * 1024) {
       setUploadError('Photo must be 10 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    if (isVideo && file.size > 200 * 1024 * 1024) {
+      setUploadError('Video must be 200 MB or smaller.');
       e.target.value = '';
       return;
     }
@@ -278,7 +299,7 @@ function MediaGallery({ child }: { child: Child }) {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png,image/webp,video/*,.mp4,.mov,.webm,.avi,.mkv"
         onChange={handleFileSelect}
         className="hidden"
       />
@@ -306,7 +327,7 @@ function MediaGallery({ child }: { child: Child }) {
                     </div>
                   )}
                   <p className="text-sm text-sand-700 font-medium truncate max-w-full">{selectedFile.name}</p>
-                  <p className="text-xs text-sand-400">{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</p>
+                  <p className="text-xs text-sand-400">{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB · {selectedFile.type.startsWith('video/') ? 'Video' : 'Photo'}</p>
                 </>
               ) : (
                 <>
@@ -314,7 +335,7 @@ function MediaGallery({ child }: { child: Child }) {
                     <Upload className="w-6 h-6 text-sand-500" />
                   </div>
                   <p className="text-sm text-sand-600 font-medium">Click to select a file</p>
-                  <p className="text-xs text-sand-400">Images and videos up to 50 MB</p>
+                  <p className="text-xs text-sand-400">Photos up to 10 MB · Videos up to 200 MB</p>
                 </>
               )}
             </button>

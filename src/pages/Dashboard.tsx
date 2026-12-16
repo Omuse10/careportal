@@ -8,6 +8,7 @@ import { useAuth } from '@/store/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { Modal } from '@/components/Modal';
+import { SuggestField } from '@/components/SuggestField';
 import type { Page } from '@/components/Layout';
 import type { Child } from '@/types';
 
@@ -387,6 +388,7 @@ export function Dashboard({ onNavigate, onOpenChild }: DashboardProps) {
             setShowAddChild(false);
           }}
           submitting={submitting}
+          allChildren={children}
         />
       </Modal>
 
@@ -454,12 +456,24 @@ export function Dashboard({ onNavigate, onOpenChild }: DashboardProps) {
   );
 }
 
-function AddChildForm({ onSubmit, submitting }: { onSubmit: (child: Omit<Child, 'id' | 'careTeamIds'>) => Promise<void>; submitting: boolean }) {
+function AddChildForm({ onSubmit, submitting, allChildren }: { onSubmit: (child: Omit<Child, 'id' | 'careTeamIds'>) => Promise<void>; submitting: boolean; allChildren: Child[] }) {
+  const suggestionsFor = (pick: (c: Child) => string[]) => {
+    const all = allChildren.flatMap((c) => pick(c));
+    return Array.from(new Set(all));
+  };
+  const diagSug = suggestionsFor((c) => [...c.confirmedDiagnoses, ...c.suspectedConcerns]);
+  const strengthsSug = suggestionsFor((c) => c.strengths);
+  const enjoysSug = suggestionsFor((c) => c.enjoys);
+  const routineSug = suggestionsFor((c) => c.dailyRoutine);
+  const difficultiesSug = suggestionsFor((c) => c.difficulties);
+  const goalsSug = suggestionsFor((c) => c.developmentalGoals);
+  const focusSug = suggestionsFor((c) => c.snaidaFocusAreas);
   const [form, setForm] = useState({
     firstName: '',
     age: '',
     primaryNeeds: '',
     background: '',
+    currentTreatment: '',
     confirmedDiagnoses: '',
     suspectedConcerns: '',
     strengths: '',
@@ -481,6 +495,7 @@ function AddChildForm({ onSubmit, submitting }: { onSubmit: (child: Omit<Child, 
       age: parseInt(form.age, 10),
       primaryNeeds: form.primaryNeeds.trim(),
       background: form.background.trim(),
+      currentTreatment: form.currentTreatment.trim(),
       confirmedDiagnoses: toArr(form.confirmedDiagnoses),
       suspectedConcerns: toArr(form.suspectedConcerns),
       strengths: toArr(form.strengths),
@@ -516,45 +531,25 @@ function AddChildForm({ onSubmit, submitting }: { onSubmit: (child: Omit<Child, 
         <label className="block text-sm font-medium text-sand-700 mb-1.5">Background</label>
         <textarea value={form.background} onChange={(e) => setForm({ ...form, background: e.target.value })} className={`${inputClass} resize-none`} rows={2} placeholder="Brief background about the child..." />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Confirmed diagnoses</label>
-          <input type="text" value={form.confirmedDiagnoses} onChange={(e) => setForm({ ...form, confirmedDiagnoses: e.target.value })} className={inputClass} placeholder="ASD, ADHD" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Suspected concerns</label>
-          <input type="text" value={form.suspectedConcerns} onChange={(e) => setForm({ ...form, suspectedConcerns: e.target.value })} className={inputClass} placeholder="Sensory processing" />
-        </div>
+      <div>
+        <label className="block text-sm font-medium text-sand-700 mb-1.5">Current treatment</label>
+        <textarea value={form.currentTreatment} onChange={(e) => setForm({ ...form, currentTreatment: e.target.value })} className={`${inputClass} resize-none`} rows={2} placeholder="Current therapies, interventions, medications..." />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Strengths</label>
-          <input type="text" value={form.strengths} onChange={(e) => setForm({ ...form, strengths: e.target.value })} className={inputClass} placeholder="Visual learning, kind" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Enjoys</label>
-          <input type="text" value={form.enjoys} onChange={(e) => setForm({ ...form, enjoys: e.target.value })} className={inputClass} placeholder="Music, drawing" />
-        </div>
+        <SuggestField label="Confirmed diagnoses" value={form.confirmedDiagnoses} onChange={(v) => setForm({ ...form, confirmedDiagnoses: v })} suggestions={diagSug} inputClass={inputClass} placeholder="ASD, ADHD" />
+        <SuggestField label="Suspected concerns" value={form.suspectedConcerns} onChange={(v) => setForm({ ...form, suspectedConcerns: v })} suggestions={diagSug} inputClass={inputClass} placeholder="Sensory processing" />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Difficulties</label>
-          <input type="text" value={form.difficulties} onChange={(e) => setForm({ ...form, difficulties: e.target.value })} className={inputClass} placeholder="Transitions, loud noises" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Developmental goals</label>
-          <input type="text" value={form.developmentalGoals} onChange={(e) => setForm({ ...form, developmentalGoals: e.target.value })} className={inputClass} placeholder="Communication, self-regulation" />
-        </div>
+        <SuggestField label="Strengths" value={form.strengths} onChange={(v) => setForm({ ...form, strengths: v })} suggestions={strengthsSug} inputClass={inputClass} placeholder="Visual learning, kind" />
+        <SuggestField label="Enjoys" value={form.enjoys} onChange={(v) => setForm({ ...form, enjoys: v })} suggestions={enjoysSug} inputClass={inputClass} placeholder="Music, drawing" />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Daily routine</label>
-          <input type="text" value={form.dailyRoutine} onChange={(e) => setForm({ ...form, dailyRoutine: e.target.value })} className={inputClass} placeholder="Morning circle, snack, play" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-sand-700 mb-1.5">Snaida focus areas</label>
-          <input type="text" value={form.snaidaFocusAreas} onChange={(e) => setForm({ ...form, snaidaFocusAreas: e.target.value })} className={inputClass} placeholder="Social skills, routines" />
-        </div>
+        <SuggestField label="Difficulties" value={form.difficulties} onChange={(v) => setForm({ ...form, difficulties: v })} suggestions={difficultiesSug} inputClass={inputClass} placeholder="Transitions, loud noises" />
+        <SuggestField label="Developmental goals" value={form.developmentalGoals} onChange={(v) => setForm({ ...form, developmentalGoals: v })} suggestions={goalsSug} inputClass={inputClass} placeholder="Communication, self-regulation" />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <SuggestField label="Daily routine" value={form.dailyRoutine} onChange={(v) => setForm({ ...form, dailyRoutine: v })} suggestions={routineSug} inputClass={inputClass} placeholder="Morning circle, snack, play" />
+        <SuggestField label="Snaida focus areas" value={form.snaidaFocusAreas} onChange={(v) => setForm({ ...form, snaidaFocusAreas: v })} suggestions={focusSug} inputClass={inputClass} placeholder="Social skills, routines" />
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
