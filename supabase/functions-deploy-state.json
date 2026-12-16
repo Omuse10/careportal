@@ -16,6 +16,10 @@
     "update-auth-password": {
       "hasChanged": false,
       "hash": "a2af0d71c767485e1f817db56af327467a175c78c026aeaa4c13a19873757526"
+    },
+    "notify-coordinator": {
+      "hasChanged": false,
+      "hash": "7f33c0c9d4b4265e2d274aeceed605125340ca642bb7764c847d9def224b9dbd"
     }
   }
 }

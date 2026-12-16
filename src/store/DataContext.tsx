@@ -340,7 +340,7 @@ interface DataContextValue {
   addPrivateMessage: (msg: Omit<PrivateMessage, 'id' | 'timestamp'>) => Promise<void>;
   addSupportRequest: (req: Omit<SupportRequest, 'id' | 'status' | 'date'>) => Promise<void>;
   updateSupportRequestStatus: (id: string, status: SupportRequest['status']) => Promise<void>;
-  addAppointment: (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => Promise<void>;
+  addAppointment: (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => Promise<{ error?: string }>;
   updateAppointmentStatus: (id: string, status: Appointment['status']) => Promise<void>;
   setAppointmentVideoLink: (id: string, videoLink: string | null) => Promise<void>;
   addChild: (child: Omit<Child, 'id' | 'careTeamIds'>) => Promise<string | null>;
@@ -668,6 +668,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
       )
       .subscribe();
 
+    // Professionals: directory updates live (new sign-ups, status changes)
+    const profChannel = supabase
+      .channel('professionals_changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'professionals' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newRow = payload.new as ProfessionalRow;
+            setProfessionals((prev) => {
+              if (prev.some((p) => p.id === newRow.id)) return prev;
+              return [...prev, mapProfessional(newRow)];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const newRow = payload.new as ProfessionalRow;
+            setProfessionals((prev) =>
+              prev.map((p) => (p.id === newRow.id ? mapProfessional(newRow) : p))
+            );
+          } else if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old as ProfessionalRow;
+            setProfessionals((prev) => prev.filter((p) => p.id !== oldRow.id));
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       cancelled = true;
       supabase.removeChannel(chatChannel);
@@ -676,6 +702,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(aptChannel);
       supabase.removeChannel(srChannel);
       supabase.removeChannel(mediaChannel);
+      supabase.removeChannel(profChannel);
     };
   }, [authUser, profile]);
 
@@ -800,6 +827,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const notifyCoordinator = useCallback(
+    async (childName: string, kind: 'join_request' | 'appointment_request' | 'support_request', details: string) => {
+      try {
+        await supabase.functions.invoke('notify-coordinator', {
+          body: { childName, kind, details },
+        });
+      } catch (err) {
+        console.error('notifyCoordinator:', err);
+      }
+    },
+    []
+  );
+
+  const getChildName = useCallback(
+    (childId: string) => childrenList.find((c) => c.id === childId)?.firstName ?? 'a child',
+    [childrenList]
+  );
+
   const addAppointment = useCallback(
     async (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => {
       const { data, error } = await supabase
@@ -817,12 +862,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .single();
       if (error) {
         console.error('addAppointment:', error);
-        return;
+        return { error: error.message || 'Could not create the appointment.' };
       }
       setAppointments((prev) => [mapAppointment(data as AppointmentRow), ...prev]);
       writeAudit('added_child', `Appointment #${data?.id}`);
+      void notifyCoordinator(
+        getChildName(apt.childId),
+        'appointment_request',
+        `requested an appointment for ${apt.proposedDate} at ${apt.proposedTime} — ${apt.purpose}`
+      );
+      return {};
     },
-    [writeAudit]
+    [writeAudit, notifyCoordinator]
   );
 
   const updateAppointmentStatus = useCallback(
@@ -1017,18 +1068,64 @@ export function DataProvider({ children }: { children: ReactNode }) {
         return { error: error.message };
       }
       writeAudit('approved_join_request', `Join request for ${childId} to ${professionalId}`);
+      void notifyCoordinator(
+        getChildName(childId),
+        'join_request',
+        `requested to join the care team — "${reason}"`
+      );
       return {};
     },
-    [writeAudit]
+    [writeAudit, notifyCoordinator]
   );
 
   const approveJoinRequest = useCallback(
     async (requestId: string) => {
-      const { error } = await supabase
+      // Find the request first so we can add the professional to the care team
+      const { data: reqRow } = await supabase
+        .from('join_requests')
+        .select('child_id, professional_id')
+        .eq('id', requestId)
+        .maybeSingle();
+      if (!reqRow) {
+        console.error('approveJoinRequest: request not found');
+        return;
+      }
+
+      const { error: updateError } = await supabase
         .from('join_requests')
         .update({ status: 'approved' })
         .eq('id', requestId);
-      if (error) console.error('approveJoinRequest:', error);
+      if (updateError) {
+        console.error('approveJoinRequest update:', updateError);
+        return;
+      }
+
+      // Add to the care team (this is what grants access to the child's data)
+      const { error: teamError } = await supabase
+        .from('child_team')
+        .insert({ child_id: reqRow.child_id, professional_id: reqRow.professional_id });
+      if (teamError && teamError.code !== '23505') {
+        console.error('approveJoinRequest team insert:', teamError);
+      }
+
+      const profName = professionals.find((p) => p.id === reqRow.professional_id)?.fullName ?? 'A professional';
+      void notifyCoordinator(
+        getChildName(reqRow.child_id),
+        'join_request',
+        `${profName} was approved and added to the care team`
+      );
+
+      // Update local state
+      setJoinRequests((prev) =>
+        prev.map((r) => (r.id === requestId ? { ...r, status: 'Approved' as const } : r))
+      );
+      setChildrenList((prev) =>
+        prev.map((c) =>
+          c.id === reqRow.child_id && !c.careTeamIds.includes(reqRow.professional_id)
+            ? { ...c, careTeamIds: [...c.careTeamIds, reqRow.professional_id] }
+            : c
+        )
+      );
     },
     []
   );
@@ -1040,6 +1137,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .update({ status: 'denied' })
         .eq('id', requestId);
       if (error) console.error('denyJoinRequest:', error);
+      else
+        setJoinRequests((prev) =>
+          prev.map((r) => (r.id === requestId ? { ...r, status: 'Denied' as const } : r))
+        );
     },
     []
   );

@@ -9,3 +9,6 @@ verify_jwt = true
 
 [functions.update-auth-password]
 verify_jwt = true
+
+[functions.notify-coordinator]
+verify_jwt = true

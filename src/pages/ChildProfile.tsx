@@ -29,15 +29,31 @@ interface ChildProfileProps {
 }
 
 export function ChildProfile({ childId, onBack }: ChildProfileProps) {
-  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild, children } = useData();
+  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild, children, requestJoinTeam, getMyJoinRequests } = useData();
   const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [showAptModal, setShowAptModal] = useState(false);
   const [aptForm, setAptForm] = useState({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
+  const [aptError, setAptError] = useState<string | null>(null);
+  const [aptSending, setAptSending] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [showJoinForm, setShowJoinForm] = useState(false);
+  const [joinReason, setJoinReason] = useState('');
+  const [joinSending, setJoinSending] = useState(false);
 
   const child = getChild(childId);
+
+  const submitJoinRequest = () => {
+    if (!profile || !child || !joinReason.trim()) return;
+    setJoinSending(true);
+    void requestJoinTeam(child.id, profile.id, joinReason.trim()).then(() => {
+      setJoinSending(false);
+      setShowJoinForm(false);
+      setJoinReason('');
+    });
+  };
+
   if (!child) {
     return (
       <div className="text-center py-16">
@@ -51,11 +67,6 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
   const isViewOnly = !!profile && !profile.isAdmin && !child.careTeamIds.includes(profile.id);
 
   if (isViewOnly) {
-    const diagnostics = [
-      ...child.confirmedDiagnoses,
-      ...child.suspectedConcerns,
-    ].filter((value, index, values) => values.indexOf(value) === index);
-
     return (
       <div className="space-y-5 animate-fade-in">
         <button
@@ -67,32 +78,7 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
 
         <div className="bg-white rounded-2xl shadow-card border border-sand-200/50 p-5 lg:p-6 space-y-5">
           <h1 className="font-display font-bold text-2xl text-sand-900">{child.firstName}</h1>
-
-          <section>
-            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Diagnostic Information</h2>
-            {diagnostics.length > 0 ? (
-              <ul className="space-y-1">
-                {diagnostics.map((diagnostic) => (
-                  <li key={diagnostic} className="text-sm text-sand-700">• {diagnostic}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-sand-400">No diagnostic information recorded.</p>
-            )}
-          </section>
-
-          <section>
-            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Goals</h2>
-            {child.developmentalGoals.length > 0 ? (
-              <ul className="space-y-1">
-                {child.developmentalGoals.map((goal) => (
-                  <li key={goal} className="text-sm text-sand-700">• {goal}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-sand-400">No goals recorded.</p>
-            )}
-          </section>
+          <Badge color="sand">Age {child.age}</Badge>
 
           <section>
             <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Bio</h2>
@@ -100,6 +86,123 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
               {child.background || 'No bio recorded.'}
             </p>
           </section>
+
+          <section>
+            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Confirmed Diagnoses</h2>
+            {child.confirmedDiagnoses.length > 0 ? (
+              <ul className="space-y-1">
+                {child.confirmedDiagnoses.map((d) => (
+                  <li key={d} className="text-sm text-sand-700">• {d}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-sand-400">No confirmed diagnoses recorded.</p>
+            )}
+          </section>
+
+          <section>
+            <h2 className="font-display font-bold text-sm text-sand-900 mb-2">Suspected / Observed</h2>
+            {child.suspectedConcerns.length > 0 ? (
+              <ul className="space-y-1">
+                {child.suspectedConcerns.map((c) => (
+                  <li key={c} className="text-sm text-sand-700">• {c}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-sand-400">No suspected concerns recorded.</p>
+            )}
+          </section>
+
+          {profile && (() => {
+            const myReq = getMyJoinRequests(profile.id).find((r) => r.childId === child.id);
+            if (myReq?.status === 'Pending') {
+              return (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-2.5">
+                  <Clock className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                  <p className="text-sm text-amber-700 font-medium">
+                    Your request to join {child.firstName}'s care team is pending with the coordinator.
+                  </p>
+                </div>
+              );
+            }
+            if (myReq?.status === 'Denied') {
+              return (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+                  <p className="text-sm text-rose-700 font-medium mb-3">
+                    Your request to join {child.firstName}'s care team was declined.
+                  </p>
+                  {showJoinForm && (
+                    <div className="space-y-2">
+                      <textarea
+                        value={joinReason}
+                        onChange={(e) => setJoinReason(e.target.value)}
+                        className={`${inputClass} resize-none`}
+                        rows={3}
+                        placeholder="Briefly explain why you'd like to join this care team..."
+                        autoFocus
+                      />
+                      <button
+                        onClick={submitJoinRequest}
+                        disabled={!joinReason.trim() || joinSending}
+                        className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                      >
+                        {joinSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <HandHelping className="w-4 h-4" />}
+                        Send Request Again
+                      </button>
+                    </div>
+                  )}
+                  {!showJoinForm && (
+                    <button
+                      onClick={() => { setJoinReason(''); setShowJoinForm(true); }}
+                      className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                    >
+                      <HandHelping className="w-4 h-4" /> Request Again
+                    </button>
+                  )}
+                </div>
+              );
+            }
+            if (showJoinForm) {
+              return (
+                <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 space-y-2">
+                  <p className="text-sm text-teal-800 font-medium">Want full access to {child.firstName}'s profile?</p>
+                  <p className="text-xs text-teal-700">
+                    Notes, goals, treatment details and team chat are only visible to the care team. Send the coordinator a request to join.
+                  </p>
+                  <textarea
+                    value={joinReason}
+                    onChange={(e) => setJoinReason(e.target.value)}
+                    className={`${inputClass} resize-none`}
+                    rows={3}
+                    placeholder="Briefly explain why you'd like to join this care team..."
+                    autoFocus
+                  />
+                  <button
+                    onClick={submitJoinRequest}
+                    disabled={!joinReason.trim() || joinSending}
+                    className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                  >
+                    {joinSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <HandHelping className="w-4 h-4" />}
+                    Send Request to Snaida
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
+                <p className="text-sm text-teal-800 font-medium mb-1">Want full access to {child.firstName}'s profile?</p>
+                <p className="text-xs text-teal-700 mb-3">
+                  Notes, goals, treatment details and team chat are only visible to the care team. Send the coordinator a request to join.
+                </p>
+                <button
+                  onClick={() => { setJoinReason(''); setShowJoinForm(true); }}
+                  className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                >
+                  <HandHelping className="w-4 h-4" /> Request to Join Care Team
+                </button>
+              </div>
+            );
+          })()}
         </div>
       </div>
     );
@@ -108,10 +211,12 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
   const team = child.careTeamIds.map((id) => getProfessional(id)).filter(Boolean);
   const appointments = getAppointmentsForChild(child.id);
 
-  const handleAptSubmit = (e: React.FormEvent) => {
+  const handleAptSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aptForm.proposedDate || !aptForm.purpose.trim() || !profile) return;
-    addAppointment({
+    setAptError(null);
+    setAptSending(true);
+    const result = await addAppointment({
       childId: child.id,
       professionalId: profile.id,
       proposedDate: aptForm.proposedDate,
@@ -120,6 +225,15 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
       videoLink: aptForm.videoLink.trim() || null,
       ...(isSnaida ? { status: 'Confirmed' as const } : {}),
     });
+    setAptSending(false);
+    if (result.error) {
+      setAptError(
+        result.error.includes('row-level security') || result.error.includes('policy')
+          ? "You can only request appointments for children you're on the care team for. Send a join request first."
+          : result.error
+      );
+      return;
+    }
     setAptForm({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
     setShowAptModal(false);
   };
@@ -304,6 +418,11 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
                 : 'The appointment will be sent as Pending. The coordinator can confirm it from the Appointments page.'}
             </p>
           </div>
+          {aptError && (
+            <div className="px-3 py-2.5 bg-rose-50 border border-rose-200 rounded-lg text-sm text-rose-600">
+              {aptError}
+            </div>
+          )}
           {!isSnaida && (
             <a
               href="https://calendly.com/gomuse65/30min"
@@ -318,9 +437,16 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
           )}
           <button
             type="submit"
-            className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3 rounded-xl transition-colors"
+            disabled={aptSending}
+            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-sand-300 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
           >
-            {isSnaida ? 'Schedule Video Call' : 'Request Appointment'}
+            {aptSending ? (
+              <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</>
+            ) : isSnaida ? (
+              'Schedule Video Call'
+            ) : (
+              'Request Appointment'
+            )}
           </button>
           </form>
         </Modal>
