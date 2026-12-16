@@ -29,11 +29,12 @@ interface ChildProfileProps {
 }
 
 export function ChildProfile({ childId, onBack }: ChildProfileProps) {
-  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild, children, requestJoinTeam, getMyJoinRequests } = useData();
+  const { getChild, getProfessional, getAppointmentsForChild, addAppointment, updateAppointmentStatus, updateChild, children, requestJoinTeam, getMyJoinRequests, professionals } = useData();
   const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [showAptModal, setShowAptModal] = useState(false);
   const [aptForm, setAptForm] = useState({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
+  const [aptInviteeIds, setAptInviteeIds] = useState<string[]>([]);
   const [aptError, setAptError] = useState<string | null>(null);
   const [aptSending, setAptSending] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -223,6 +224,7 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
       proposedTime: aptForm.proposedTime,
       purpose: aptForm.purpose.trim(),
       videoLink: aptForm.videoLink.trim() || null,
+      inviteProfessionalIds: isSnaida ? aptInviteeIds : [],
       ...(isSnaida ? { status: 'Confirmed' as const } : {}),
     });
     setAptSending(false);
@@ -235,6 +237,7 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
       return;
     }
     setAptForm({ proposedDate: '', proposedTime: '10:00', purpose: '', videoLink: '' });
+    setAptInviteeIds([]);
     setShowAptModal(false);
   };
 
@@ -408,9 +411,41 @@ export function ChildProfile({ childId, onBack }: ChildProfileProps) {
               value={aptForm.videoLink}
               onChange={(e) => setAptForm({ ...aptForm, videoLink: e.target.value })}
               className={inputClass}
-              placeholder="https://zoom.us/j/..."
+              placeholder="https://meet.google.com/..."
             />
           </div>
+          {isSnaida && (
+            <div>
+              <label className="block text-sm font-medium text-sand-700 mb-1.5">Invite professionals</label>
+              <p className="text-xs text-sand-500 mb-2">Tick who should join this call. Leave all unticked to invite the whole care team.</p>
+              <div className="max-h-40 overflow-y-auto scrollbar-thin space-y-1.5 border border-sand-200 rounded-xl p-2">
+                {professionals
+                  .filter((p) => p.isActive && !p.removedAt)
+                  .map((p) => {
+                    const checked = aptInviteeIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className={`flex items-center gap-2.5 p-2 rounded-lg cursor-pointer transition-colors ${checked ? 'bg-teal-50' : 'hover:bg-sand-50'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setAptInviteeIds((prev) =>
+                              prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                            )
+                          }
+                          className="accent-teal-600"
+                        />
+                        <span className="text-sm text-sand-700 truncate">{p.fullName}</span>
+                        <span className="text-xs text-sand-400 ml-auto truncate">{p.role}</span>
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
             <p className="text-xs text-amber-700">
               {isSnaida

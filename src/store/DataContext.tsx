@@ -130,6 +130,7 @@ interface AppointmentRow {
   purpose: string;
   status: Appointment['status'];
   video_link: string | null;
+  invite_professional_ids: string[] | null;
 }
 
 interface JoinRequestRow {
@@ -318,6 +319,7 @@ function mapAppointment(r: AppointmentRow): Appointment {
     proposedTime: r.proposed_time,
     purpose: r.purpose,
     videoLink: r.video_link ?? null,
+    inviteProfessionalIds: r.invite_professional_ids ?? [],
     status: r.status,
   };
 }
@@ -343,6 +345,7 @@ interface DataContextValue {
   addAppointment: (apt: Omit<Appointment, 'id' | 'status'> & { status?: Appointment['status'] }) => Promise<{ error?: string }>;
   updateAppointmentStatus: (id: string, status: Appointment['status']) => Promise<void>;
   setAppointmentVideoLink: (id: string, videoLink: string | null) => Promise<void>;
+  setAppointmentInvitees: (id: string, inviteeIds: string[]) => Promise<void>;
   addChild: (child: Omit<Child, 'id' | 'careTeamIds'>) => Promise<string | null>;
   deleteChild: (childId: string) => Promise<void>;
   updateChild: (childId: string, updates: Partial<Omit<Child, 'id' | 'careTeamIds'>>) => Promise<void>;
@@ -856,6 +859,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           proposed_time: apt.proposedTime,
           purpose: apt.purpose,
           video_link: apt.videoLink ?? null,
+          invite_professional_ids: apt.inviteProfessionalIds?.length ? apt.inviteProfessionalIds : null,
           ...(apt.status ? { status: apt.status } : {}),
         })
         .select('*')
@@ -896,6 +900,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .eq('id', id);
       if (error) console.error('setAppointmentVideoLink:', error);
       else setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, videoLink } : a)));
+    },
+    []
+  );
+
+  const setAppointmentInvitees = useCallback(
+    async (id: string, inviteeIds: string[]) => {
+      const { error } = await supabase
+        .from('appointments')
+        .update({ invite_professional_ids: inviteeIds.length ? inviteeIds : null })
+        .eq('id', id);
+      if (error) console.error('setAppointmentInvitees:', error);
+      else
+        setAppointments((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, inviteProfessionalIds: inviteeIds } : a))
+        );
     },
     []
   );
@@ -1352,6 +1371,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         addAppointment,
         updateAppointmentStatus,
         setAppointmentVideoLink,
+        setAppointmentInvitees,
         addChild,
         deleteChild,
         updateChild,

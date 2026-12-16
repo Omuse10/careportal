@@ -107,6 +107,7 @@ export interface Appointment {
   proposedTime: string;
   purpose: string;
   videoLink?: string | null;
+  inviteProfessionalIds?: string[];
   status: 'Pending' | 'Confirmed' | 'Completed';
 }
 
