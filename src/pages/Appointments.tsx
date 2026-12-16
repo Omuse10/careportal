@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Clock, CheckCircle2, User, ArrowRight, ExternalLink, Video, CalendarClock, CalendarCheck, Link2 } from 'lucide-react';
+import { Calendar, Clock, CheckCircle2, User, ArrowRight, ExternalLink, Video, CalendarClock, CalendarCheck, Link2, AlertCircle, Loader2 } from 'lucide-react';
 import { useData } from '@/store/DataContext';
 import { useAuth } from '@/store/AuthContext';
 import { Badge } from '@/components/Badge';
@@ -13,7 +13,7 @@ interface AppointmentsProps {
 type FilterKey = 'all' | 'upcoming' | 'pending' | 'confirmed' | 'completed' | 'past';
 
 export function Appointments({ onOpenChild }: AppointmentsProps) {
-  const { professionals, getAllAppointments, getChild, getProfessional, updateAppointmentStatus, addAppointment, setAppointmentVideoLink, setAppointmentInvitees } = useData();
+  const { professionals, getAllAppointments, getChild, getProfessional, updateAppointmentStatus, addAppointment, setAppointmentVideoLink, setAppointmentInvitees, loadError, retryLoad } = useData();
   const { profile } = useAuth();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [linkTarget, setLinkTarget] = useState<Appointment | null>(null);
@@ -89,6 +89,20 @@ export function Appointments({ onOpenChild }: AppointmentsProps) {
           </div>
           <ExternalLink className="w-4 h-4 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
         </a>
+      )}
+
+      {/* Load error banner */}
+      {loadError && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
+          <p className="flex-1 text-sm text-rose-700">{loadError}</p>
+          <button
+            onClick={retryLoad}
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded-xl transition-colors flex items-center gap-1.5 flex-shrink-0"
+          >
+            <Loader2 className="w-4 h-4" /> Retry
+          </button>
+        </div>
       )}
 
       {/* Filter tabs */}

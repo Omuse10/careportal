@@ -363,6 +363,8 @@ interface DataContextValue {
   getPrivateMessages: (userId: string, otherId: string) => PrivateMessage[];
   getAppointmentsForChild: (childId: string) => Appointment[];
   getAllAppointments: () => Appointment[];
+  loadError: string | null;
+  retryLoad: () => void;
   getSupportRequestsForChild: (childId: string) => SupportRequest[];
   getSupportRequestsForProfessional: (professionalId: string) => SupportRequest[];
   getJoinRequestsForChild: (childId: string) => JoinRequest[];
@@ -391,6 +393,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load all data when the user is authenticated
   useEffect(() => {
@@ -406,6 +410,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setJoinRequests([]);
       setMediaItems([]);
       setAuditLog([]);
+      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -415,6 +420,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     async function loadAll() {
       setLoading(true);
+      setLoadError(null);
 
       // Load professionals (directory — all visible)
       const { data: profRows } = await supabase.from('professionals').select('*');
@@ -423,8 +429,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setProfessionals(profs);
 
       // Load children (RLS will filter to only authorised ones)
-      const { data: childRows } = await supabase.from('children').select('*');
+      const { data: childRows, error: childError } = await supabase.from('children').select('*');
       if (cancelled) return;
+      if (childError) {
+        console.error('loadAll children:', childError);
+        setLoadError("We couldn't load your data. Check your connection and try again.");
+        setLoading(false);
+        return;
+      }
 
       // Load team memberships (RLS filters to children we can see)
       const { data: teamRows } = await supabase.from('child_team').select('child_id, professional_id');
@@ -474,12 +486,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
           .order('date', { ascending: false });
         if (!cancelled) setSupportRequests((srRows ?? []).map(mapSupportRequest));
 
-        const { data: aptRows } = await supabase
+        // RLS decides which appointments are visible (team, admin, booker, invitees)
+        const { data: aptRows, error: aptError } = await supabase
           .from('appointments')
           .select('*')
-          .in('child_id', childIds)
           .order('proposed_date', { ascending: false });
-        if (!cancelled) setAppointments((aptRows ?? []).map(mapAppointment));
+        if (!cancelled) {
+          if (aptError) {
+            console.error('loadAll appointments:', aptError);
+            setLoadError("We couldn't load your appointments. Check your connection and try again.");
+          } else {
+            setAppointments((aptRows ?? []).map(mapAppointment));
+          }
+        }
       } else {
         setNotes([]);
         setResources([]);
@@ -707,7 +726,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(mediaChannel);
       supabase.removeChannel(profChannel);
     };
-  }, [authUser, profile]);
+  }, [authUser, profile, reloadKey]);
 
   // ---- Mutations ----
   const writeAudit = useCallback(
@@ -1349,6 +1368,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setMediaItems((previous) => previous.filter((media) => media.id !== mediaId));
   }, [mediaItems]);
 
+  const retryLoad = useCallback(() => setReloadKey((k) => k + 1), []);
+
   return (
     <DataContext.Provider
       value={{
@@ -1389,6 +1410,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         getPrivateMessages,
         getAppointmentsForChild,
         getAllAppointments,
+        loadError,
+        retryLoad,
         getSupportRequestsForChild,
         getSupportRequestsForProfessional,
         getJoinRequestsForChild,
